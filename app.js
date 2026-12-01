@@ -124,7 +124,7 @@ const state = {
   currentType: 'expense',
   view: 'overview',
   entryFilters: { text: '', dateFrom: '', dateTo: '', categoryGroup: 'all', category: 'all', account: 'all', label: 'all' },
-  expandedWeeks: new Set()
+  weekOverrides: new Map()
 };
 
 function structuredCloneData(obj) {
@@ -574,6 +574,8 @@ function renderEntries(entries) {
 
   // Einträge kommen nach Datum sortiert an, daher liegen Einträge derselben
   // Woche immer direkt hintereinander.
+  // Die aktuelle Woche startet aufgeklappt, alle anderen eingeklappt.
+  const currentWeekKey = getIsoWeekInfo(todayStr).key;
   const weeks = [];
   entries.forEach(e => {
     const info = getIsoWeekInfo(e.date);
@@ -583,7 +585,7 @@ function renderEntries(entries) {
   });
 
   container.innerHTML = weeks.map(({ info, entries: weekEntries }) => {
-    const collapsed = !state.expandedWeeks.has(info.key);
+    const collapsed = !(state.weekOverrides.get(info.key) ?? info.key === currentWeekKey);
     return `
       <div class="entry-week${collapsed ? ' collapsed' : ''}" data-week="${info.key}">
         ${renderWeekHeader(info, weekEntries, collapsed)}
@@ -595,9 +597,8 @@ function renderEntries(entries) {
     header.addEventListener('click', () => {
       const week = header.closest('.entry-week');
       const key = week.dataset.week;
-      const collapsed = state.expandedWeeks.has(key);
-      if (collapsed) state.expandedWeeks.delete(key);
-      else state.expandedWeeks.add(key);
+      const collapsed = !week.classList.contains('collapsed');
+      state.weekOverrides.set(key, !collapsed);
       week.classList.toggle('collapsed', collapsed);
       header.setAttribute('aria-expanded', String(!collapsed));
     });
