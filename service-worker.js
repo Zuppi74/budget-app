@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const CACHE_NAME = `budget-app-${CACHE_VERSION}`;
 
 const APP_SHELL = [
@@ -29,15 +29,17 @@ self.addEventListener('activate', event => {
   );
 });
 
-/* Network-first: bei aktiver Entwicklung soll online immer die neueste
-   Version geladen werden, offline dient der Cache als Fallback. */
+/* Network-first: online immer die neueste Version, offline dient der Cache
+   als Fallback. cache: 'no-cache' umgeht die 10-Minuten-Zwischenspeicherung
+   von GitHub Pages, sonst bliebe nach einem Update lange die alte Version
+   sichtbar. */
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then(response => {
         const copy = response.clone();
         caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
