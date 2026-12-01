@@ -837,58 +837,80 @@ function deleteCurrentSavingsGoal() {
   closeModal('savings-goal-modal');
 }
 
-function renderBarChart(entries) {
-  const container = document.getElementById('bar-chart-container');
+function renderHero(entries) {
+  const container = document.getElementById('overview-hero');
   const income = entries.filter(e => e.type === 'income').reduce((s, e) => s + e.amount, 0);
   const expense = entries.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
+  const saldo = income - expense;
+  container.classList.toggle('negative', saldo < 0);
 
-  if (income === 0 && expense === 0) {
-    container.innerHTML = '<p class="empty-hint">Keine Einträge in diesem Monat.</p>';
-    renderSaldoBar(income, expense);
+  let progress = '';
+  if (income > 0) {
+    const spentPct = (expense / income) * 100;
+    // % Gewinn/Verlust = Saldo im Verhältnis zu den Einnahmen des Monats
+    // (klassische Sparquote). Ohne Einnahmen lässt sich das nicht sinnvoll
+    // ausdrücken, daher entfällt der Balken dann.
+    const saldoPct = (saldo / income) * 100;
+    const sign = saldo >= 0 ? '+' : '−';
+    const saldoPctText = `${sign}${Math.abs(saldoPct).toFixed(1).replace('.', ',')} % Saldo`;
+    progress = `
+      <div class="hero-bar"><i style="width:${Math.min(spentPct, 100).toFixed(1)}%"></i></div>
+      <div class="hero-bar-caption">
+        <span>${Math.round(spentPct)} % der Einnahmen ausgegeben</span>
+        <span>${saldoPctText}</span>
+      </div>`;
+  } else {
+    progress = `<div class="hero-bar-caption"><span>${expense > 0 ? 'Keine Einnahmen in diesem Monat' : 'Keine Einträge in diesem Monat'}</span></div>`;
+  }
+
+  container.innerHTML = `
+    <span class="hero-label">Saldo diesen Monat</span>
+    <div class="hero-value">${formatCurrency(saldo)}</div>
+    ${progress}
+    <div class="hero-split">
+      <div class="hero-chip"><span class="hero-chip-label">↑ Einnahmen</span><strong>${formatCurrency(income)}</strong></div>
+      <div class="hero-chip"><span class="hero-chip-label">↓ Ausgaben</span><strong>${formatCurrency(expense)}</strong></div>
+    </div>`;
+}
+
+/* Zeigt die Kategorien mit gesetztem Budget, die am stärksten ausgeschöpft
+   sind (überzogene zuerst), damit die Übersicht zeigt, wo es eng wird. */
+function renderBudgetStatusPanel(entries) {
+  const container = document.getElementById('budget-status-list');
+  const rows = getAllCategoriesFlat().map(cat => {
+    const spent = entries.filter(e => e.type === 'expense' && e.category === cat.id).reduce((s, e) => s + e.amount, 0);
+    const available = getBudget(cat.id, state.year, state.month) + getRolloverForMonth(cat.id, state.year, state.month);
+    return { cat, spent, available, remaining: available - spent, used: available > 0 ? spent / available : 0 };
+  }).filter(r => r.available > 0);
+
+  if (rows.length === 0) {
+    container.innerHTML = '<p class="empty-hint">Noch kein Budget festgelegt.</p>';
     return;
   }
 
-  const maxValue = Math.max(income, expense);
-  const maxHeight = 120;
-  const incomeHeight = maxValue > 0 ? Math.max((income / maxValue) * maxHeight, income > 0 ? 3 : 0) : 0;
-  const expenseHeight = maxValue > 0 ? Math.max((expense / maxValue) * maxHeight, expense > 0 ? 3 : 0) : 0;
-
-  container.innerHTML = `
-    <div class="bar-item">
-      <span class="bar-value">${formatCurrency(income)}</span>
-      <div class="bar-shape income" style="height:${incomeHeight}px"></div>
-      <span class="bar-label">Einnahmen</span>
-    </div>
-    <div class="bar-item">
-      <span class="bar-value">${formatCurrency(expense)}</span>
-      <div class="bar-shape expense" style="height:${expenseHeight}px"></div>
-      <span class="bar-label">Ausgaben</span>
-    </div>`;
-
-  renderSaldoBar(income, expense);
-}
-
-function renderSaldoBar(income, expense) {
-  const container = document.getElementById('saldo-bar-container');
-  const saldo = income - expense;
-  const scale = Math.max(income, expense, 1);
-  const pct = Math.min((Math.abs(saldo) / scale) * 50, 50);
-  const fillClass = saldo >= 0 ? 'positive' : 'negative';
-  const valueColor = saldo < 0 ? 'var(--expense)' : 'var(--income)';
-  // % Gewinn/Verlust = Saldo im Verhältnis zu den Einnahmen des Monats
-  // (klassische Sparquote). Ohne Einnahmen lässt sich das nicht sinnvoll
-  // ausdrücken, daher dort nur der CHF-Betrag.
-  const valueText = income > 0 ? formatGainWithPct(saldo, income) : formatCurrency(saldo);
-
-  container.innerHTML = `
-    <div class="saldo-bar-label-row">
-      <span class="saldo-bar-label">Saldo</span>
-      <span class="saldo-bar-value" style="color:${valueColor}">${valueText}</span>
-    </div>
-    <div class="saldo-bar-track">
-      <div class="saldo-bar-fill ${fillClass}" style="width:${pct}%"></div>
-      <div class="saldo-bar-center"></div>
-    </div>`;
+  const MAX_ROWS = 5;
+  const shown = rows.sort((a, b) => b.used - a.used).slice(0, MAX_ROWS);
+  const items = shown.map(r => {
+    const overspent = r.remaining < 0;
+    const usedUp = !overspent && Math.abs(r.remaining) < 0.005;
+    const pillClass = overspent ? ' over' : usedUp ? ' used-up' : '';
+    const pct = Math.min(r.spent / r.available, 1) * 100;
+    const icon = r.cat.icon ? `${r.cat.icon} ` : '';
+    return `
+      <div class="status-row">
+        <div class="status-line">
+          <span class="status-name">${icon}${escapeHtml(r.cat.name)}</span>
+          <span class="status-pill${pillClass}">${formatCurrency(r.remaining)}</span>
+        </div>
+        <div class="status-track"><i class="${overspent ? 'over' : ''}" style="width:${pct.toFixed(1)}%"></i></div>
+        <div class="status-sub">
+          <span>${formatAmountCompact(r.spent)} von ${formatAmountCompact(r.available)}</span>
+          <span>${overspent ? 'überzogen' : Math.round(pct) + ' %'}</span>
+        </div>
+      </div>`;
+  }).join('');
+  const more = rows.length > MAX_ROWS ? `<p class="status-more">+ ${rows.length - MAX_ROWS} weitere im Budget</p>` : '';
+  container.innerHTML = items + more;
 }
 
 function buildBarListHtml(items) {
@@ -2887,7 +2909,8 @@ function render() {
   renderEntries(getFilteredEntries(entries));
   renderAccountBalancesPanel();
   renderSavingsGoalsPanel();
-  renderBarChart(entries);
+  renderHero(entries);
+  renderBudgetStatusPanel(entries);
   renderChart(entries);
   if (state.view === 'budget') renderBudgetView();
   if (state.view === 'accounts') renderAccountsView();
@@ -2901,6 +2924,11 @@ function setView(view) {
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.view === view);
   });
+  const moreViews = ['depot', 'forecast', 'report'];
+  document.querySelectorAll('.bottom-tab').forEach(btn => {
+    const active = btn.dataset.view ? btn.dataset.view === view : moreViews.includes(view);
+    btn.classList.toggle('active', active);
+  });
   document.querySelector('.content').classList.toggle('hidden', view !== 'overview');
   document.getElementById('capture-view').classList.toggle('hidden', view !== 'capture');
   document.getElementById('budget-view').classList.toggle('hidden', view !== 'budget');
@@ -2909,7 +2937,7 @@ function setView(view) {
   document.getElementById('forecast-view').classList.toggle('hidden', view !== 'forecast');
   document.getElementById('report-view').classList.toggle('hidden', view !== 'report');
   document.querySelector('.month-nav').classList.toggle('hidden', view === 'report' || view === 'forecast');
-  document.querySelector('.summary').classList.toggle('hidden', view === 'report' || view === 'depot' || view === 'forecast');
+  document.querySelector('.summary').classList.toggle('hidden', view === 'overview' || view === 'report' || view === 'depot' || view === 'forecast');
   if (view === 'budget') renderBudgetView();
   if (view === 'accounts') renderAccountsView();
   if (view === 'report') renderReportView();
@@ -3296,6 +3324,24 @@ function init() {
 
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => setView(btn.dataset.view));
+  });
+
+  document.querySelectorAll('.bottom-tab[data-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setView(btn.dataset.view);
+      window.scrollTo(0, 0);
+    });
+  });
+  document.getElementById('btn-tab-more').addEventListener('click', () => openModal('more-menu'));
+  document.getElementById('btn-more').addEventListener('click', () => openModal('more-menu'));
+  document.querySelectorAll('[data-goto-view]').forEach(btn => {
+    btn.addEventListener('click', () => { setView(btn.dataset.gotoView); window.scrollTo(0, 0); });
+  });
+  document.querySelectorAll('#more-menu .sheet-item').forEach(item => {
+    item.addEventListener('click', () => {
+      if (item.dataset.view) { setView(item.dataset.view); window.scrollTo(0, 0); }
+      closeModal('more-menu');
+    });
   });
 
   document.getElementById('btn-add-entry').addEventListener('click', () => openEntryModal(null));
