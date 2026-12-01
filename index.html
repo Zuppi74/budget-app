@@ -126,8 +126,13 @@
           <button id="btn-add-entry" class="btn-primary">+ Eintrag</button>
         </div>
       </div>
-      <div id="entry-filters" class="entry-filters">
+      <div class="entry-filter-bar">
         <input type="search" id="filter-text" class="filter-search" placeholder="Suche (Notiz, Kategorie, Konto, Label)…" title="Volltextsuche">
+        <button type="button" id="btn-toggle-filters" class="btn-secondary filter-toggle" aria-expanded="false" aria-controls="entry-filters">
+          Filter <span id="filter-count-badge" class="filter-count-badge hidden"></span>
+        </button>
+      </div>
+      <div id="entry-filters" class="entry-filters hidden">
         <input type="date" id="filter-date-from" title="Von Datum">
         <input type="date" id="filter-date-to" title="Bis Datum">
         <select id="filter-category-group" title="Kategoriegruppe"></select>

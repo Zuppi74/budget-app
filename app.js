@@ -503,6 +503,21 @@ function populateEntryFilters() {
   labelSelect.value = prevLabel;
 }
 
+function updateFilterToggle() {
+  const f = state.entryFilters;
+  const count = [f.dateFrom, f.dateTo, f.categoryGroup !== 'all', f.category !== 'all', f.account !== 'all', f.label !== 'all']
+    .filter(Boolean).length;
+  const badge = document.getElementById('filter-count-badge');
+  badge.textContent = count;
+  badge.classList.toggle('hidden', count === 0);
+}
+
+function toggleEntryFilterPanel() {
+  const panel = document.getElementById('entry-filters');
+  const open = panel.classList.toggle('hidden') === false;
+  document.getElementById('btn-toggle-filters').setAttribute('aria-expanded', String(open));
+}
+
 function readEntryFiltersFromInputs() {
   state.entryFilters = {
     text: document.getElementById('filter-text').value,
@@ -513,6 +528,7 @@ function readEntryFiltersFromInputs() {
     account: document.getElementById('filter-account').value,
     label: document.getElementById('filter-label').value
   };
+  updateFilterToggle();
   render();
 }
 
@@ -525,6 +541,7 @@ function clearEntryFilters() {
   document.getElementById('filter-account').value = 'all';
   document.getElementById('filter-label').value = 'all';
   state.entryFilters = { text: '', dateFrom: '', dateTo: '', categoryGroup: 'all', category: 'all', account: 'all', label: 'all' };
+  updateFilterToggle();
   render();
 }
 
@@ -3287,6 +3304,7 @@ function init() {
   });
   document.getElementById('filter-text').addEventListener('input', readEntryFiltersFromInputs);
   document.getElementById('btn-clear-filters').addEventListener('click', clearEntryFilters);
+  document.getElementById('btn-toggle-filters').addEventListener('click', toggleEntryFilterPanel);
 
   document.getElementById('btn-settings').addEventListener('click', () => {
     renderSettings();

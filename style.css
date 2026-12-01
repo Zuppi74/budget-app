@@ -398,13 +398,53 @@ body {
   gap: 8px;
 }
 
+.entry-filter-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
 .entry-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+  padding: 10px;
+  background: var(--bg);
+  border-radius: 8px;
+}
+
+.filter-toggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  padding: 7px 12px;
+}
+
+.filter-toggle[aria-expanded="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.filter-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.filter-toggle[aria-expanded="true"] .filter-count-badge {
+  background: #fff;
+  color: var(--accent);
 }
 
 .filter-group-sum {
@@ -417,6 +457,7 @@ body {
   color: var(--text);
 }
 
+.entry-filter-bar input,
 .entry-filters input,
 .entry-filters select {
   flex: 1;
@@ -430,6 +471,7 @@ body {
   color: var(--text);
 }
 
+.entry-filter-bar input:focus,
 .entry-filters input:focus,
 .entry-filters select:focus {
   outline: none;
@@ -442,9 +484,9 @@ body {
   padding: 7px 12px;
 }
 
-.entry-filters .filter-search {
-  flex: 2;
-  min-width: 200px;
+.entry-filter-bar .filter-search {
+  flex: 1;
+  min-width: 0;
 }
 
 .btn-primary {
@@ -487,7 +529,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 480px;
+  max-height: max(480px, 70vh);
   overflow-y: auto;
 }
 
