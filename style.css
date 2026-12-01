@@ -9,8 +9,8 @@
   --income: #3d7a5c;
   --expense: #b5533c;
   --danger: #b5533c;
-  --radius: 10px;
-  --shadow: 0 1px 3px rgba(0,0,0,0.06);
+  --radius: 14px;
+  --shadow: none;
 
   --chart-1: #3d7a5c;
   --chart-2: #b5533c;
@@ -1587,7 +1587,7 @@ body {
 }
 
 .report-table .col-income { color: var(--income); }
-.report-table .col-expense { color: var(--expense); }
+.report-table .col-negative { color: var(--expense); }
 
 .report-table tfoot td {
   padding: 12px 16px;
@@ -2110,7 +2110,7 @@ body {
 }
 
 .forecast-table .col-income { color: var(--income); }
-.forecast-table .col-expense { color: var(--expense); }
+.forecast-table .col-negative { color: var(--expense); }
 .forecast-table tfoot td {
   font-weight: 700;
   border-top: 2px solid var(--border);
@@ -2491,3 +2491,98 @@ body {
   .bottom-tab.active { color: var(--accent); font-weight: 700; }
   .bottom-tab.active svg { stroke-width: 2.3; }
 }
+
+/* ---- Design-Schliff: ruhigeres Bild, feste Farbbedeutungen ----
+   Grün = Einnahmen/verfügbar, Rot = nur Überzug/negativ, Grau = geplant.
+   Ausgaben erscheinen in Normalfarbe, damit Rot als Warnsignal auffällt. */
+
+.panel,
+.budget-summary,
+.budget-group { border: none; }
+
+.summary-card {
+  border: none;
+  border-left: 3px solid var(--border);
+}
+
+.summary-card.expense { border-left-color: #aaa79f; }
+.summary-card.expense .summary-icon { background: #8f8d87; }
+.summary-card.expense .summary-value { color: var(--text); }
+
+.entry-amount.expense,
+.entry-week-expense,
+.forecast-item-total.expense { color: var(--text); }
+
+.savings-goal-item,
+.forecast-item {
+  border: none;
+  background: var(--bg);
+}
+
+.savings-goal-item:hover,
+.forecast-item:hover { background: #e4e1da; }
+
+.savings-goal-bar-track,
+.status-track { background: #e1ded7; }
+
+/* Erfassung: Einträge als flache Liste mit feinen Trennlinien */
+.entry-week-body { gap: 0; margin-top: 4px; }
+
+.entry-row {
+  border: none;
+  border-radius: 0;
+  padding: 11px 4px;
+  gap: 12px;
+}
+
+.entry-row + .entry-row { border-top: 1px solid var(--border); }
+.entry-row:hover { background: var(--bg); border-radius: 8px; }
+
+.entry-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(61, 122, 92, 0.1);
+  font-size: 1rem;
+}
+
+.entry-icon.income { background: rgba(61, 122, 92, 0.2); }
+
+.entry-category { font-weight: 600; font-size: 0.95rem; }
+.entry-amount { font-weight: 700; font-size: 1rem; }
+
+.entry-recurring-badge {
+  border: none;
+  background: var(--bg);
+  color: var(--text-muted);
+}
+
+/* Geplant: grau mit Punkt statt gestricheltem Rahmen */
+.entry-row-pending { background: none; }
+.entry-row-pending:hover { background: var(--bg); }
+.entry-row-pending .entry-icon { background: var(--bg); filter: grayscale(1); opacity: 0.7; }
+.entry-row-pending .entry-category { font-weight: 500; }
+
+.entry-pending-badge {
+  border: none;
+  padding: 0;
+  margin-left: 2px;
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.entry-pending-badge::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: #b9b6af;
+  vertical-align: 1px;
+}
+
+.entry-week-income,
+.entry-week-expense { font-size: 0.86rem; }

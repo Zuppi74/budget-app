@@ -659,8 +659,8 @@ function renderEntryRow(e, todayStr) {
   const recurringBadge = e.recurringId ? `<span class="entry-recurring-badge" title="Wiederkehrende Buchung">↻</span>` : '';
   const isPending = e.date > todayStr;
   const pendingBadge = isPending ? `<span class="entry-pending-badge" title="Noch nicht verbucht">geplant</span>` : '';
-  const icon = e.type === 'expense' ? getCategoryIcon(e.category) : e.type === 'transfer' ? '🔁' : '';
-  const iconEl = icon ? `<span class="entry-icon">${icon}</span>` : '';
+  const icon = e.type === 'expense' ? getCategoryIcon(e.category) : e.type === 'transfer' ? '🔁' : '💰';
+  const iconEl = `<span class="entry-icon${e.type === 'income' ? ' income' : ''}">${icon || '📦'}</span>`;
   return `
     <div class="entry-row${isPending ? ' entry-row-pending' : ''}" data-id="${e.id}" data-type="${e.type}">
       ${iconEl}
@@ -674,7 +674,7 @@ function renderEntryRow(e, todayStr) {
         </span>
         <span class="entry-meta">${meta}</span>
       </div>
-      <span class="entry-amount ${e.type}">${sign} ${formatCurrency(e.amount)}</span>
+      <span class="entry-amount ${e.type}">${sign} ${formatAmountCompact(e.amount)}</span>
     </div>`;
 }
 
@@ -2368,8 +2368,8 @@ function renderForecastView() {
       <td>${MONTH_SHORT[m]}</td>
       <td class="col-income">${income[m] ? formatAmountCompact(income[m]) : '–'}</td>
       <td class="col-expense">${expense[m] ? formatAmountCompact(expense[m]) : '–'}</td>
-      <td class="${saldo < 0 ? 'col-expense' : ''}">${formatAmountCompact(saldo)}</td>
-      <td class="${cumulative < 0 ? 'col-expense' : ''}">${formatAmountCompact(cumulative)}</td>
+      <td class="${saldo < 0 ? 'col-negative' : ''}">${formatAmountCompact(saldo)}</td>
+      <td class="${cumulative < 0 ? 'col-negative' : ''}">${formatAmountCompact(cumulative)}</td>
     </tr>`);
   }
   document.getElementById('forecast-table-body').innerHTML = rows.join('');
@@ -2377,7 +2377,7 @@ function renderForecastView() {
     <td>Jahr</td>
     <td class="col-income">${formatAmountCompact(yearIncome)}</td>
     <td class="col-expense">${formatAmountCompact(yearExpense)}</td>
-    <td class="${yearSaldo < 0 ? 'col-expense' : ''}">${formatAmountCompact(yearSaldo)}</td>
+    <td class="${yearSaldo < 0 ? 'col-negative' : ''}">${formatAmountCompact(yearSaldo)}</td>
     <td></td>
   </tr>`;
 
