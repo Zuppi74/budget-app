@@ -2691,3 +2691,38 @@ body {
   .report-kpis { grid-template-columns: repeat(2, 1fr); }
   .report-kpi:first-child { grid-column: 1 / -1; }
 }
+
+/* ---- Auswertung: Umschalter Überblick / Kategorien / Vermögen ---- */
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  max-width: 420px;
+  margin: 0 auto 18px;
+  padding: 4px;
+  background: #e1ded7;
+  border-radius: 12px;
+}
+
+.segment {
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.segment:hover { color: var(--text); }
+
+.segment.active {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.report-tab > .report-section-header:first-child { margin-top: 0; }

@@ -2650,6 +2650,18 @@ function linearFit(points) {
   return { slope, intercept: (sumY - slope * sumX) / n };
 }
 
+function setReportTab(tab) {
+  state.reportTab = tab;
+  document.querySelectorAll('[data-report-tab]').forEach(btn => {
+    const active = btn.dataset.reportTab === tab;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('[data-report-pane]').forEach(pane => {
+    pane.classList.toggle('hidden', pane.dataset.reportPane !== tab);
+  });
+}
+
 function renderReportKpis(monthly) {
   const year = state.reportYear;
   const income = monthly.reduce((s, m) => s + m.income, 0);
@@ -3318,6 +3330,10 @@ function init() {
 
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => setView(btn.dataset.view));
+  });
+
+  document.querySelectorAll('[data-report-tab]').forEach(btn => {
+    btn.addEventListener('click', () => setReportTab(btn.dataset.reportTab));
   });
 
   document.querySelectorAll('.bottom-tab[data-view]').forEach(btn => {

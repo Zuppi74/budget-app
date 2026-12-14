@@ -261,49 +261,65 @@
       <div id="current-year" class="current-month">Jahr</div>
       <button id="btn-next-year" class="nav-btn" aria-label="Nächstes Jahr">›</button>
     </nav>
-    <div id="report-kpis" class="report-kpis"></div>
-    <div class="panel report-panel">
-      <table class="report-table">
-        <thead>
-          <tr>
-            <th>Monat</th>
-            <th>Einnahmen</th>
-            <th>Ausgaben</th>
-            <th>Saldo</th>
-          </tr>
-        </thead>
-        <tbody id="report-table-body"></tbody>
-        <tfoot id="report-table-foot"></tfoot>
-      </table>
+    <div class="segmented" role="tablist" aria-label="Bereich der Auswertung">
+      <button type="button" class="segment active" role="tab" data-report-tab="overview" aria-selected="true">Überblick</button>
+      <button type="button" class="segment" role="tab" data-report-tab="categories" aria-selected="false">Kategorien</button>
+      <button type="button" class="segment" role="tab" data-report-tab="networth" aria-selected="false">Vermögen</button>
     </div>
 
-    <div class="report-section-header">
-      <h3 class="report-section-title">Vermögensentwicklung</h3>
-    </div>
-    <div class="panel">
-      <div id="report-networth-chart" class="trend-chart"></div>
+    <div class="report-tab" data-report-pane="overview">
+      <div id="report-kpis" class="report-kpis"></div>
+
+      <div class="report-section-header">
+        <h3 class="report-section-title">Ausgaben-Trend</h3>
+      </div>
+      <div class="panel">
+        <div id="report-trend-chart" class="trend-chart"></div>
+      </div>
+
+      <div class="report-section-header">
+        <h3 class="report-section-title">Monate</h3>
+      </div>
+      <div class="panel report-panel">
+        <table class="report-table">
+          <thead>
+            <tr>
+              <th>Monat</th>
+              <th>Einnahmen</th>
+              <th>Ausgaben</th>
+              <th>Saldo</th>
+            </tr>
+          </thead>
+          <tbody id="report-table-body"></tbody>
+          <tfoot id="report-table-foot"></tfoot>
+        </table>
+      </div>
     </div>
 
-    <div class="report-section-header">
-      <h3 class="report-section-title">Ausgaben-Trend</h3>
-    </div>
-    <div class="panel">
-      <div id="report-trend-chart" class="trend-chart"></div>
+    <div class="report-tab hidden" data-report-pane="categories">
+      <div class="report-section-header">
+        <h3 class="report-section-title">Ausgaben nach Kategorie</h3>
+        <select id="report-category-month-select" class="report-month-select"></select>
+      </div>
+      <div class="panel">
+        <div id="report-category-list"></div>
+      </div>
+
+      <div class="report-section-header">
+        <h3 class="report-section-title">Ausgaben pro Kategorie und Monat</h3>
+      </div>
+      <div class="panel matrix-panel">
+        <div id="report-category-matrix" class="matrix-scroll"></div>
+      </div>
     </div>
 
-    <div class="report-section-header">
-      <h3 class="report-section-title">Ausgaben nach Kategorie</h3>
-      <select id="report-category-month-select" class="report-month-select"></select>
-    </div>
-    <div class="panel">
-      <div id="report-category-list"></div>
-    </div>
-
-    <div class="report-section-header">
-      <h3 class="report-section-title">Ausgaben pro Kategorie und Monat</h3>
-    </div>
-    <div class="panel matrix-panel">
-      <div id="report-category-matrix" class="matrix-scroll"></div>
+    <div class="report-tab hidden" data-report-pane="networth">
+      <div class="report-section-header">
+        <h3 class="report-section-title">Vermögensentwicklung</h3>
+      </div>
+      <div class="panel">
+        <div id="report-networth-chart" class="trend-chart"></div>
+      </div>
     </div>
   </section>
 
