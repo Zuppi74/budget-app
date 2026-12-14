@@ -2650,6 +2650,26 @@ function linearFit(points) {
   return { slope, intercept: (sumY - slope * sumX) / n };
 }
 
+const THEME_KEY = 'budgetapp_theme';
+const THEME_LABELS = { auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' };
+
+function getThemePreference() {
+  try { return localStorage.getItem(THEME_KEY) || 'auto'; } catch (e) { return 'auto'; }
+}
+
+function applyTheme(pref) {
+  if (pref === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', pref);
+  document.getElementById('theme-label').textContent = THEME_LABELS[pref];
+}
+
+function cycleTheme() {
+  const order = ['auto', 'light', 'dark'];
+  const next = order[(order.indexOf(getThemePreference()) + 1) % order.length];
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* nur für diese Sitzung */ }
+  applyTheme(next);
+}
+
 function setReportTab(tab) {
   state.reportTab = tab;
   document.querySelectorAll('[data-report-tab]').forEach(btn => {
@@ -2720,7 +2740,7 @@ function renderExpenseTrendChart(monthly) {
   const bars = monthly.map((m, i) => {
     if (m.expense <= 0) return '';
     const h = Math.max((m.expense / maxValue) * plotH, 2);
-    const fill = m.expense > avg + 0.005 ? 'var(--expense)' : '#b3b0a9';
+    const fill = m.expense > avg + 0.005 ? 'var(--expense)' : 'var(--muted-fill)';
     return `<rect x="${(xCenter(i) - barW / 2).toFixed(1)}" y="${(baseY - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${fill}" opacity="0.85"></rect>`;
   }).join('');
   const avgLine = `<line x1="${padL}" y1="${yFor(avg).toFixed(1)}" x2="${W - padR}" y2="${yFor(avg).toFixed(1)}" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"></line>`;
@@ -2814,7 +2834,7 @@ function renderCategoryMonthMatrix() {
   const sum = values => values.reduce((a, b) => a + b, 0);
   const cell = (v, rowMax) => {
     if (v < 0.005) return '<td class="matrix-empty">–</td>';
-    const bg = rowMax ? ` style="background:rgba(38,37,36,${(0.02 + (v / rowMax) * 0.14).toFixed(3)})"` : '';
+    const bg = rowMax ? ` style="background:rgba(var(--shade-rgb),${(0.02 + (v / rowMax) * 0.14).toFixed(3)})"` : '';
     return `<td${bg}>${formatAxisValue(v)}</td>`;
   };
 
@@ -3385,6 +3405,8 @@ function init() {
   document.getElementById('btn-tab-more').addEventListener('click', () => openModal('more-menu'));
   document.getElementById('btn-tab-add').addEventListener('click', () => openEntryModal(null));
   document.getElementById('btn-more').addEventListener('click', () => openModal('more-menu'));
+  document.getElementById('btn-theme').addEventListener('click', cycleTheme);
+  applyTheme(getThemePreference());
   document.querySelectorAll('[data-goto-view]').forEach(btn => {
     btn.addEventListener('click', () => { setView(btn.dataset.gotoView); window.scrollTo(0, 0); });
   });

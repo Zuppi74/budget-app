@@ -11,6 +11,16 @@
   --danger: #b5533c;
   --radius: 14px;
   --shadow: none;
+  --soft: #e1ded7;
+  --soft-hover: #e4e1da;
+  --muted-fill: #b3b0a9;
+  --faint: #c3c0b9;
+  --header-fill: #ddd9d1;
+  --overlay: rgba(38, 37, 36, 0.35);
+  --tabbar-bg: rgba(255, 255, 255, 0.96);
+  --warn-text: #8a6218;
+  --shade-rgb: 38, 37, 36;
+  color-scheme: light;
 
   --chart-1: #3d7a5c;
   --chart-2: #b5533c;
@@ -745,7 +755,7 @@ body {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(38, 37, 36, 0.35);
+  background: var(--overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1712,7 +1722,7 @@ body {
   align-items: center;
   gap: 10px;
   padding: 6px 14px;
-  background: #ddd9d1;
+  background: var(--header-fill);
   border-bottom: 1px solid var(--border);
 }
 
@@ -2397,7 +2407,7 @@ body {
     height: 4px;
     margin: 0 auto 8px;
     border-radius: 2px;
-    background: #d0cdc6;
+    background: var(--faint);
   }
 
   .bottom-tabs {
@@ -2409,7 +2419,7 @@ body {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     padding: 8px 6px max(14px, env(safe-area-inset-bottom));
-    background: rgba(255, 255, 255, 0.96);
+    background: var(--tabbar-bg);
     border-top: 1px solid var(--border);
   }
 
@@ -2466,8 +2476,8 @@ body {
   border-left: 3px solid var(--border);
 }
 
-.summary-card.expense { border-left-color: #aaa79f; }
-.summary-card.expense .summary-icon { background: #8f8d87; }
+.summary-card.expense { border-left-color: var(--muted-fill); }
+.summary-card.expense .summary-icon { background: var(--text-muted); }
 .summary-card.expense .summary-value { color: var(--text); }
 
 .entry-amount.expense,
@@ -2479,9 +2489,9 @@ body {
   background: var(--bg);
 }
 
-.forecast-item:hover { background: #e4e1da; }
+.forecast-item:hover { background: var(--soft-hover); }
 
-.status-track { background: #e1ded7; }
+.status-track { background: var(--soft); }
 
 /* Erfassung: Einträge als flache Liste mit feinen Trennlinien */
 .entry-week-body { gap: 0; margin-top: 4px; }
@@ -2538,7 +2548,7 @@ body {
   height: 6px;
   margin-right: 4px;
   border-radius: 50%;
-  background: #b9b6af;
+  background: var(--muted-fill);
   vertical-align: 1px;
 }
 
@@ -2597,7 +2607,7 @@ body {
 
 .matrix-table .matrix-group td:first-child { background: var(--bg); }
 
-.matrix-table .matrix-empty { color: #c3c0b9; }
+.matrix-table .matrix-empty { color: var(--faint); }
 .matrix-table .matrix-total { font-weight: 700; }
 
 .matrix-table tfoot td {
@@ -2653,7 +2663,7 @@ body {
 
 .report-kpi-sub { font-size: 0.72rem; color: var(--text-muted); }
 
-.trend-swatch.bar { background: #b3b0a9; opacity: 1; }
+.trend-swatch.bar { background: var(--muted-fill); opacity: 1; }
 .trend-swatch.bar.above { background: var(--expense); opacity: 0.85; }
 
 .cat-delta {
@@ -2700,7 +2710,7 @@ body {
   max-width: 420px;
   margin: 0 auto 18px;
   padding: 4px;
-  background: #e1ded7;
+  background: var(--soft);
   border-radius: 12px;
 }
 
@@ -2737,5 +2747,55 @@ body {
   color: var(--text-muted);
 }
 
-.entry-budget-hint.warn { background: rgba(201, 147, 47, 0.14); color: #8a6218; }
+.entry-budget-hint.warn { background: rgba(201, 147, 47, 0.14); color: var(--warn-text); }
 .entry-budget-hint.over { background: rgba(181, 83, 60, 0.12); color: var(--expense); font-weight: 600; }
+
+/* ---- Dunkelmodus: folgt dem System, ausser im Menü ist Hell/Dunkel fest
+   gewählt (data-theme auf <html>). ---- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  --bg: #161615;
+  --surface: #222220;
+  --border: #33322f;
+  --text: #ecebe7;
+  --text-muted: #9d9a93;
+  --accent: #5aa27c;
+  --accent-hover: #6db58e;
+  --income: #5aa27c;
+  --expense: #e07a5f;
+  --danger: #e07a5f;
+  --soft: #2e2d2a;
+  --soft-hover: #33322e;
+  --muted-fill: #64625c;
+  --faint: #55534e;
+  --header-fill: #2b2a27;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --tabbar-bg: rgba(34, 34, 32, 0.96);
+  --warn-text: #e3b65c;
+  --shade-rgb: 236, 235, 231;
+  color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #161615;
+  --surface: #222220;
+  --border: #33322f;
+  --text: #ecebe7;
+  --text-muted: #9d9a93;
+  --accent: #5aa27c;
+  --accent-hover: #6db58e;
+  --income: #5aa27c;
+  --expense: #e07a5f;
+  --danger: #e07a5f;
+  --soft: #2e2d2a;
+  --soft-hover: #33322e;
+  --muted-fill: #64625c;
+  --faint: #55534e;
+  --header-fill: #2b2a27;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --tabbar-bg: rgba(34, 34, 32, 0.96);
+  --warn-text: #e3b65c;
+  --shade-rgb: 236, 235, 231;
+  color-scheme: dark;
+}

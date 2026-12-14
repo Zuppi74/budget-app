@@ -12,6 +12,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Budget-App">
+<script>
+  try { const t = localStorage.getItem('budgetapp_theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -661,6 +664,7 @@
       <button type="button" id="btn-import" class="sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9m0 0-4 4m4-4 4 4"/><path d="M4 5h16"/></svg> Importieren</button>
       <input type="file" id="import-file-input" accept="application/json" class="hidden">
       <button type="button" id="btn-recent-moves" class="sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Letzte Änderungen</button>
+      <button type="button" id="btn-theme" class="sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg> Darstellung: <span id="theme-label">Automatisch</span></button>
       <button type="button" id="btn-settings" class="sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3"/></svg> Einnahmen-Kategorien</button>
     </div>
   </div>
