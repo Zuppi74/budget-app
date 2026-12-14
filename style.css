@@ -2799,3 +2799,21 @@ body {
   --shade-rgb: 236, 235, 231;
   color-scheme: dark;
 }
+
+/* ---- Depot: Kursabfrage (Krypto) ---- */
+.price-lookup {
+  margin-bottom: 12px;
+  padding: 10px 12px 8px;
+  background: var(--bg);
+  border-radius: 10px;
+}
+
+.price-lookup label { margin-top: 0; }
+
+.price-lookup-row { display: flex; gap: 8px; }
+.price-lookup-row input { flex: 1; min-width: 0; text-transform: uppercase; }
+.price-lookup-row .btn-secondary { flex-shrink: 0; }
+
+.price-lookup-status { margin: 6px 0 0; font-size: 0.78rem; color: var(--text-muted); min-height: 1em; }
+.price-lookup-status.ok { color: var(--income); }
+.price-lookup-status.error { color: var(--expense); }

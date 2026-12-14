@@ -2106,7 +2106,10 @@ function openCurrentValueModal(holdingId) {
   if (!found) return;
   const holding = found.holding;
   const qty = getHoldingTotalQuantity(holding);
-  document.getElementById('current-value-form').dataset.holdingId = holdingId;
+  const valueForm = document.getElementById('current-value-form');
+  valueForm.dataset.holdingId = holdingId;
+  delete valueForm.dataset.ticker;
+  delete valueForm.dataset.coinId;
 
   let currency, rate, price;
   if (holding.currentPrice != null) {
@@ -2125,8 +2128,66 @@ function openCurrentValueModal(holdingId) {
   document.getElementById('current-value-price').value = price != null ? +price.toFixed(6) : '';
   document.getElementById('current-value-currency').value = currency;
   document.getElementById('current-value-exchange-rate').value = rate;
+  const isCrypto = holding.type === 'Krypto';
+  document.getElementById('price-lookup').classList.toggle('hidden', !isCrypto);
+  document.getElementById('price-lookup-symbol').value = holding.ticker || '';
+  setPriceLookupStatus('', '');
   updateCurrentValuePreview();
   openModal('current-value-modal');
+}
+
+function setPriceLookupStatus(text, level) {
+  const el = document.getElementById('price-lookup-status');
+  el.textContent = text;
+  el.className = `price-lookup-status ${level}`;
+}
+
+/* Kryptokurs in CHF über die öffentliche CoinGecko-API (ohne Schlüssel,
+   aus dem Browser erlaubt). Für Aktien gibt es keine solche Quelle ohne
+   eigenen Server, dort bleibt die manuelle Eingabe. */
+async function lookupCryptoPrice() {
+  const holdingId = document.getElementById('current-value-form').dataset.holdingId;
+  const found = findHolding(holdingId);
+  const symbol = document.getElementById('price-lookup-symbol').value.trim().toUpperCase();
+  if (!found || !symbol) {
+    setPriceLookupStatus('Bitte ein Symbol eingeben, z. B. BTC.', 'error');
+    return;
+  }
+  const button = document.getElementById('btn-price-lookup');
+  button.disabled = true;
+  setPriceLookupStatus('Kurs wird abgerufen …', '');
+  try {
+    let coinId = found.holding.ticker === symbol ? found.holding.coinId : null;
+    let coinName = '';
+    if (!coinId) {
+      const res = await fetch(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(symbol)}`);
+      if (!res.ok) throw new Error(`Suche fehlgeschlagen (${res.status})`);
+      const matches = (await res.json()).coins.filter(c => c.symbol.toUpperCase() === symbol);
+      if (matches.length === 0) throw new Error(`Kein Coin mit dem Symbol ${symbol} gefunden.`);
+      // Bei gleichen Symbolen den Coin mit der höchsten Marktkapitalisierung nehmen.
+      matches.sort((a, b) => (a.market_cap_rank || 1e9) - (b.market_cap_rank || 1e9));
+      coinId = matches[0].id;
+      coinName = matches[0].name;
+    }
+    const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(coinId)}&vs_currencies=chf`);
+    if (!res.ok) throw new Error(res.status === 429 ? 'Zu viele Abfragen – bitte in einer Minute erneut versuchen.' : `Abfrage fehlgeschlagen (${res.status})`);
+    const price = (await res.json())[coinId]?.chf;
+    if (price == null) throw new Error('Für diesen Coin gibt es keinen CHF-Kurs.');
+
+    document.getElementById('current-value-price').value = price;
+    document.getElementById('current-value-currency').value = 'CHF';
+    document.getElementById('current-value-exchange-rate').value = 1;
+    updateCurrentValuePreview();
+    const form = document.getElementById('current-value-form');
+    form.dataset.ticker = symbol;
+    form.dataset.coinId = coinId;
+    const time = new Date().toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+    setPriceLookupStatus(`${coinName || symbol}: ${formatCurrency(price)} (CoinGecko, ${time}). Mit „Speichern" übernehmen.`, 'ok');
+  } catch (err) {
+    setPriceLookupStatus(err instanceof TypeError ? 'Keine Verbindung zu CoinGecko.' : err.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function updateCurrentValuePreview() {
@@ -2168,6 +2229,11 @@ function handleCurrentValueSubmit(e) {
     found.holding.currentPrice = price;
     found.holding.currentPriceCurrency = currency;
     found.holding.currentPriceExchangeRate = exchangeRate;
+    const form = document.getElementById('current-value-form');
+    if (form.dataset.ticker) {
+      found.holding.ticker = form.dataset.ticker;
+      found.holding.coinId = form.dataset.coinId;
+    }
   });
   closeModal('current-value-modal');
 }
@@ -3481,6 +3547,10 @@ function init() {
   document.getElementById('purchase-quantity').addEventListener('input', updatePurchaseAmountFromPrice);
   document.getElementById('purchase-price').addEventListener('input', updatePurchaseAmountFromPrice);
   document.getElementById('current-value-form').addEventListener('submit', handleCurrentValueSubmit);
+  document.getElementById('btn-price-lookup').addEventListener('click', lookupCryptoPrice);
+  document.getElementById('price-lookup-symbol').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); lookupCryptoPrice(); }
+  });
   ['current-value-price', 'current-value-currency', 'current-value-exchange-rate'].forEach(id => {
     document.getElementById(id).addEventListener('input', updateCurrentValuePreview);
   });

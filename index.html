@@ -550,6 +550,15 @@
       <button class="icon-btn modal-close" data-close="current-value-modal" aria-label="Schließen">✕</button>
     </div>
     <form id="current-value-form">
+      <div id="price-lookup" class="price-lookup hidden">
+        <label for="price-lookup-symbol">Symbol (z. B. BTC, ETH)</label>
+        <div class="price-lookup-row">
+          <input type="text" id="price-lookup-symbol" autocomplete="off" autocapitalize="characters" placeholder="BTC">
+          <button type="button" id="btn-price-lookup" class="btn-secondary">Kurs abrufen</button>
+        </div>
+        <p id="price-lookup-status" class="price-lookup-status"></p>
+      </div>
+
       <label for="current-value-price">Aktueller Kurs pro Stück</label>
       <input type="number" id="current-value-price" step="any" min="0" required>
 
