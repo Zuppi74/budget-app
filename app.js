@@ -2937,7 +2937,7 @@ function setView(view) {
   document.getElementById('forecast-view').classList.toggle('hidden', view !== 'forecast');
   document.getElementById('report-view').classList.toggle('hidden', view !== 'report');
   document.querySelector('.month-nav').classList.toggle('hidden', view === 'report' || view === 'forecast');
-  document.querySelector('.summary').classList.toggle('hidden', view === 'overview' || view === 'report' || view === 'depot' || view === 'forecast');
+  document.querySelector('.summary').classList.toggle('hidden', view === 'overview' || view === 'budget' || view === 'report' || view === 'depot' || view === 'forecast');
   if (view === 'budget') renderBudgetView();
   if (view === 'accounts') renderAccountsView();
   if (view === 'report') renderReportView();
