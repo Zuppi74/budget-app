@@ -2726,3 +2726,16 @@ body {
 }
 
 .report-tab > .report-section-header:first-child { margin-top: 0; }
+
+/* ---- Budget-Hinweis beim Erfassen ---- */
+.entry-budget-hint {
+  margin: 6px 0 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  background: var(--bg);
+  color: var(--text-muted);
+}
+
+.entry-budget-hint.warn { background: rgba(201, 147, 47, 0.14); color: #8a6218; }
+.entry-budget-hint.over { background: rgba(181, 83, 60, 0.12); color: var(--expense); font-weight: 600; }

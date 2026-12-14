@@ -2979,12 +2979,51 @@ function populateLabelOptions() {
   datalist.innerHTML = getAllLabels().map(l => `<option value="${escapeHtml(l)}">`).join('');
 }
 
+/* Zeigt beim Erfassen einer Ausgabe live, wie viel Budget der Kategorie im
+   Monat des Buchungsdatums nach dieser Ausgabe noch übrig ist. */
+function updateEntryBudgetHint() {
+  const el = document.getElementById('entry-budget-hint');
+  const categoryId = document.getElementById('entry-category').value;
+  const dateStr = document.getElementById('entry-date').value;
+  const hide = () => { el.classList.add('hidden'); el.className = 'entry-budget-hint hidden'; };
+  if (state.currentType !== 'expense' || !categoryId || !dateStr) return hide();
+
+  const [year, monthNum] = dateStr.split('-').map(Number);
+  const month = monthNum - 1;
+  const available = getBudget(categoryId, year, month) + getRolloverForMonth(categoryId, year, month);
+  if (available <= 0) return hide();
+
+  const editId = document.getElementById('entry-id').value;
+  const key = monthKey(year, month);
+  const spent = data.entries
+    .filter(e => e.type === 'expense' && e.category === categoryId && e.id !== editId && e.date.slice(0, 7) === key)
+    .reduce((s, e) => s + e.amount, 0);
+  const amount = parseFloat(document.getElementById('entry-amount').value) || 0;
+  const after = spent + amount;
+  const remaining = available - after;
+  const pct = Math.round((after / available) * 100);
+  const name = getCategoryName(categoryId);
+
+  let level = 'ok';
+  let text = `${name}: danach noch ${formatCurrency(remaining)} von ${formatCurrency(available)} verfügbar.`;
+  if (remaining < -0.005) {
+    level = 'over';
+    text = `Damit überziehst du ${name} um ${formatCurrency(-remaining)} (${pct} % des Budgets).`;
+  } else if (pct >= 80) {
+    level = 'warn';
+    text = `Achtung: ${name} ist damit zu ${pct} % aufgebraucht – noch ${formatCurrency(remaining)} übrig.`;
+  }
+  el.textContent = text;
+  el.className = `entry-budget-hint ${level}`;
+}
+
 function setEntryType(type) {
   state.currentType = type;
   document.querySelectorAll('.type-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.type === type);
   });
   populateCategorySelect(type);
+  updateEntryBudgetHint();
 }
 
 function openEntryModal(entryId) {
@@ -3024,6 +3063,7 @@ function openEntryModal(entryId) {
     recurringHint.classList.add('hidden');
   }
 
+  updateEntryBudgetHint();
   openModal('entry-modal');
 }
 
@@ -3469,6 +3509,9 @@ function init() {
   });
 
   document.getElementById('entry-form').addEventListener('submit', handleEntryFormSubmit);
+  document.getElementById('entry-amount').addEventListener('input', updateEntryBudgetHint);
+  document.getElementById('entry-category').addEventListener('change', updateEntryBudgetHint);
+  document.getElementById('entry-date').addEventListener('change', updateEntryBudgetHint);
   document.getElementById('btn-delete-entry').addEventListener('click', deleteCurrentEntry);
   document.getElementById('transfer-form').addEventListener('submit', handleTransferSubmit);
   document.getElementById('transfer-source').addEventListener('change', () => updateTransferAmountLimit());
