@@ -2484,6 +2484,7 @@ function renderReportView() {
   renderNetWorthTrendChart();
   renderExpenseTrendChart(monthly);
   renderReportCategoryTable();
+  renderCategoryMonthMatrix();
 }
 
 /* Summe aller Kontostände unter Berücksichtigung nur der Buchungen bis
@@ -2733,6 +2734,59 @@ function populateReportCategoryMonthSelect() {
   }
   select.innerHTML = options.join('');
   select.dataset.populated = 'true';
+}
+
+/* Kategorie × Monat für das gewählte Jahr. Zellen sind relativ zum teuersten
+   Monat der jeweiligen Kategorie hinterlegt (neutral, nicht rot), sonst
+   würden grosse Fixkosten alle anderen Unterschiede überdecken. */
+function renderCategoryMonthMatrix() {
+  const container = document.getElementById('report-category-matrix');
+  const sums = {};
+  data.entries.forEach(e => {
+    if (e.type !== 'expense') return;
+    const d = new Date(e.date + 'T00:00:00');
+    if (d.getFullYear() !== state.reportYear) return;
+    const key = findCategory(e.category) ? e.category : '__none__';
+    (sums[key] = sums[key] || new Array(12).fill(0))[d.getMonth()] += e.amount;
+  });
+
+  if (Object.keys(sums).length === 0) {
+    container.innerHTML = '<p class="empty-hint">Keine Ausgaben in diesem Jahr.</p>';
+    return;
+  }
+
+  const addInto = (target, values) => values.forEach((v, i) => { target[i] += v; });
+  const groups = data.categoryGroups.map(group => {
+    const cats = group.categories.filter(c => sums[c.id]).map(c => ({ label: `${c.icon ? c.icon + ' ' : ''}${c.name}`, values: sums[c.id] }));
+    const values = new Array(12).fill(0);
+    cats.forEach(c => addInto(values, c.values));
+    return { name: group.name, cats, values };
+  }).filter(g => g.cats.length > 0);
+  if (sums.__none__) groups.push({ name: 'Gelöschte Kategorien', cats: [], values: sums.__none__ });
+
+  const monthTotals = new Array(12).fill(0);
+  groups.forEach(g => addInto(monthTotals, g.values));
+  const sum = values => values.reduce((a, b) => a + b, 0);
+  const cell = (v, rowMax) => {
+    if (v < 0.005) return '<td class="matrix-empty">–</td>';
+    const bg = rowMax ? ` style="background:rgba(38,37,36,${(0.02 + (v / rowMax) * 0.14).toFixed(3)})"` : '';
+    return `<td${bg}>${formatAxisValue(v)}</td>`;
+  };
+
+  const head = `<tr><th>Kategorie</th>${MONTH_SHORT.map(m => `<th>${m}</th>`).join('')}<th>Total</th></tr>`;
+  const body = groups.map(g => `
+    <tr class="matrix-group"><td>${escapeHtml(g.name)}</td>${g.values.map(v => cell(v, 0)).join('')}<td>${formatAxisValue(sum(g.values))}</td></tr>
+    ${g.cats.map(c => `<tr><td>${escapeHtml(c.label)}</td>${c.values.map(v => cell(v, Math.max(...c.values))).join('')}<td class="matrix-total">${formatAxisValue(sum(c.values))}</td></tr>`).join('')}
+  `).join('');
+  const foot = `<tr><td>Total</td>${monthTotals.map(v => `<td>${v < 0.005 ? '–' : formatAxisValue(v)}</td>`).join('')}<td>${formatAxisValue(sum(monthTotals))}</td></tr>`;
+
+  container.innerHTML = `
+    <table class="matrix-table">
+      <thead>${head}</thead>
+      <tbody>${body}</tbody>
+      <tfoot>${foot}</tfoot>
+    </table>
+    <p class="matrix-hint">Beträge in CHF, gerundet. Dunklere Zellen = teurere Monate innerhalb der Kategorie.</p>`;
 }
 
 function renderReportCategoryTable() {

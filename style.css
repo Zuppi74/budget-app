@@ -2544,3 +2544,71 @@ body {
 
 .entry-week-income,
 .entry-week-expense { font-size: 0.86rem; }
+
+/* ---- Auswertung: Ausgaben pro Kategorie und Monat ---- */
+.matrix-panel { padding: 0; overflow: hidden; }
+
+.matrix-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.matrix-scroll > .empty-hint { padding: 24px 16px; }
+
+.matrix-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix-table th,
+.matrix-table td {
+  padding: 8px 8px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+
+.matrix-table th {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: var(--surface);
+}
+
+/* Erste Spalte bleibt beim seitlichen Scrollen stehen. */
+.matrix-table th:first-child,
+.matrix-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+  background: var(--surface);
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 1px 0 0 var(--border);
+}
+
+.matrix-table .matrix-group td {
+  background: var(--bg);
+  font-weight: 700;
+  font-size: 0.74rem;
+}
+
+.matrix-table .matrix-group td:first-child { background: var(--bg); }
+
+.matrix-table .matrix-empty { color: #c3c0b9; }
+.matrix-table .matrix-total { font-weight: 700; }
+
+.matrix-table tfoot td {
+  font-weight: 700;
+  border-bottom: none;
+  border-top: 2px solid var(--border);
+}
+
+.matrix-hint {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
