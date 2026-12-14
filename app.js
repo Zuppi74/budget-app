@@ -3394,6 +3394,269 @@ function isValidImportedData(obj) {
   return obj && Array.isArray(obj.categoryGroups) && Array.isArray(obj.entries) && Array.isArray(obj.incomeCategories);
 }
 
+/* ===================== Bank-CSV-Import ===================== */
+
+const bankImport = { rows: [], header: [], dataStart: 0, items: [] };
+
+function detectCsvDelimiter(text) {
+  const lines = text.split(/\r?\n/).slice(0, 25);
+  const score = d => lines.reduce((s, l) => s + (l.split(d).length - 1), 0);
+  return [';', '\t', ','].reduce((best, d) => (score(d) > score(best) ? d : best), ';');
+}
+
+function parseCsv(text, delimiter) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === delimiter) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.map(r => r.map(c => c.trim())).filter(r => r.some(c => c !== ''));
+}
+
+function parseBankDate(value) {
+  const v = (value || '').trim();
+  let m = v.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})/);
+  if (m) {
+    const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    return `${year}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  }
+  m = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+
+/* Versteht 1'234.50, 1’234.50, -45,20, 1.234,50, 45.20- und "CHF 12.00". */
+function parseBankAmount(value) {
+  let v = (value || '').replace(/[A-Za-z\s'’ ]/g, '');
+  if (!v) return NaN;
+  let negative = false;
+  if (v.endsWith('-')) { negative = true; v = v.slice(0, -1); }
+  if (v.startsWith('-')) { negative = !negative; v = v.slice(1); }
+  if (v.startsWith('+')) v = v.slice(1);
+  const lastComma = v.lastIndexOf(','), lastDot = v.lastIndexOf('.');
+  if (lastComma > -1 && lastDot > -1) {
+    v = lastComma > lastDot ? v.replace(/\./g, '').replace(',', '.') : v.replace(/,/g, '');
+  } else if (lastComma > -1) {
+    v = /,\d{1,2}$/.test(v) ? v.replace(',', '.') : v.replace(/,/g, '');
+  }
+  const n = parseFloat(v);
+  return isNaN(n) ? NaN : (negative ? -n : n);
+}
+
+function guessBankColumns(header, sample) {
+  const find = patterns => {
+    for (const p of patterns) {
+      const i = header.findIndex(h => p.test(h));
+      if (i > -1) return i;
+    }
+    return -1;
+  };
+  const cols = {
+    date: find([/buchungsdatum/i, /buchungstag/i, /^datum$/i, /datum/i, /date/i, /valuta/i]),
+    text: find([/buchungstext/i, /beschreibung/i, /avisierungstext/i, /mitteilung/i, /details/i, /empf[äa]nger/i, /description/i, /text/i]),
+    amount: find([/^betrag/i, /amount/i, /betrag/i]),
+    debit: find([/belastung/i, /lastschrift/i, /^soll/i, /debit/i, /ausgang/i]),
+    credit: find([/gutschrift/i, /^haben/i, /credit/i, /eingang/i])
+  };
+  // Ohne erkennbare Überschrift: nach Inhalt raten.
+  const ratio = (i, fn) => sample.filter(r => fn(r[i])).length / Math.max(sample.length, 1);
+  const width = Math.max(...sample.map(r => r.length), header.length);
+  if (cols.date < 0) {
+    for (let i = 0; i < width; i++) if (ratio(i, v => parseBankDate(v)) > 0.7) { cols.date = i; break; }
+  }
+  if (cols.amount < 0 && cols.debit < 0 && cols.credit < 0) {
+    for (let i = 0; i < width; i++) if (i !== cols.date && ratio(i, v => !isNaN(parseBankAmount(v)) && /\d/.test(v || '')) > 0.7) { cols.amount = i; break; }
+  }
+  if (cols.text < 0) {
+    let best = -1, bestLen = 0;
+    for (let i = 0; i < width; i++) {
+      if ([cols.date, cols.amount, cols.debit, cols.credit].includes(i)) continue;
+      const len = sample.reduce((s, r) => s + (r[i] || '').length, 0);
+      if (len > bestLen) { best = i; bestLen = len; }
+    }
+    cols.text = best;
+  }
+  if (cols.amount > -1) { cols.debit = -1; cols.credit = -1; }
+  return cols;
+}
+
+function textKeys(text) {
+  const words = (text || '').toLowerCase().replace(/[^a-zäöüéèàç ]+/g, ' ').split(/\s+/).filter(w => w.length >= 3);
+  return words.length ? [words.slice(0, 2).join(' '), words[0]] : [];
+}
+
+/* Lernt aus bisherigen Buchungen: gleicher Anfang der Notiz → gleiche Kategorie. */
+function buildCategoryIndex() {
+  const index = { expense: {}, income: {} };
+  [...data.entries].sort((a, b) => a.date.localeCompare(b.date)).forEach(e => {
+    if (e.type !== 'expense' && e.type !== 'income') return;
+    textKeys(e.note).forEach(k => { index[e.type][k] = e.category; });
+  });
+  return index;
+}
+
+function fallbackCategory(type) {
+  if (type === 'income') return data.incomeCategories[0] || '';
+  const all = getAllCategoriesFlat();
+  const other = all.find(c => /sonstig/i.test(c.name));
+  return (other || all[0] || {}).id || '';
+}
+
+function readBankColumns() {
+  const val = id => parseInt(document.getElementById(id).value, 10);
+  return { date: val('bank-col-date'), text: val('bank-col-text'), amount: val('bank-col-amount'), debit: val('bank-col-debit'), credit: val('bank-col-credit') };
+}
+
+function buildBankImportItems() {
+  const cols = readBankColumns();
+  const accountId = document.getElementById('bank-import-account').value;
+  const index = buildCategoryIndex();
+  const items = [];
+  bankImport.rows.slice(bankImport.dataStart).forEach(r => {
+    const date = parseBankDate(r[cols.date]);
+    if (!date) return;
+    let amount;
+    if (cols.amount > -1) amount = parseBankAmount(r[cols.amount]);
+    else {
+      const debit = Math.abs(parseBankAmount(r[cols.debit]));
+      const credit = Math.abs(parseBankAmount(r[cols.credit]));
+      amount = !isNaN(credit) && credit > 0 ? credit : (!isNaN(debit) && debit > 0 ? -debit : NaN);
+    }
+    if (isNaN(amount) || Math.abs(amount) < 0.005) return;
+    const type = amount < 0 ? 'expense' : 'income';
+    const value = Math.round(Math.abs(amount) * 100) / 100;
+    const text = (cols.text > -1 ? r[cols.text] || '' : '').replace(/\s+/g, ' ').slice(0, 120);
+    const learned = textKeys(text).map(k => index[type][k]).find(Boolean);
+    const duplicate = data.entries.some(e => e.account === accountId && e.type === type && e.date === date && Math.abs(e.amount - value) < 0.005);
+    items.push({ date, type, amount: value, text, category: learned || fallbackCategory(type), learned: !!learned, duplicate, selected: !duplicate });
+  });
+  bankImport.items = items;
+}
+
+function categoryOptionsHtml(type, selected) {
+  if (type === 'income') {
+    return data.incomeCategories.map(c => `<option value="${escapeHtml(c)}"${c === selected ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('');
+  }
+  return data.categoryGroups.map(g => `<optgroup label="${escapeHtml(g.name)}">${
+    g.categories.map(c => `<option value="${c.id}"${c.id === selected ? ' selected' : ''}>${c.icon ? c.icon + ' ' : ''}${escapeHtml(c.name)}</option>`).join('')
+  }</optgroup>`).join('');
+}
+
+function renderBankImportList() {
+  const list = document.getElementById('bank-import-list');
+  const items = bankImport.items;
+  const dupes = items.filter(i => i.duplicate).length;
+  const learned = items.filter(i => i.learned).length;
+  document.getElementById('bank-import-summary').textContent = items.length === 0
+    ? 'Keine Buchungen erkannt. Bitte oben die Spalten für Datum und Betrag prüfen.'
+    : `${items.length} Buchungen erkannt · ${learned} Kategorien aus früheren Buchungen vorgeschlagen${dupes ? ` · ${dupes} schon erfasst (abgewählt)` : ''}`;
+
+  list.innerHTML = items.map((it, i) => `
+    <div class="bank-row${it.duplicate ? ' duplicate' : ''}">
+      <input type="checkbox" data-bank-select="${i}"${it.selected ? ' checked' : ''} aria-label="Buchung auswählen">
+      <div class="bank-row-main">
+        <span class="bank-row-text">${escapeHtml(it.text || '(ohne Text)')}</span>
+        <span class="bank-row-meta">${dateFmt.format(new Date(it.date + 'T00:00:00'))}${it.duplicate ? ' · schon erfasst' : ''}</span>
+      </div>
+      <span class="bank-row-amount ${it.type}">${it.type === 'income' ? '+' : '−'} ${formatAmountCompact(it.amount)}</span>
+      <select class="bank-row-category${it.learned ? ' learned' : ''}" data-bank-category="${i}">${categoryOptionsHtml(it.type, it.category)}</select>
+    </div>`).join('');
+
+  list.querySelectorAll('[data-bank-select]').forEach(cb => cb.addEventListener('change', () => {
+    items[cb.dataset.bankSelect].selected = cb.checked;
+    updateBankImportButton();
+  }));
+  list.querySelectorAll('[data-bank-category]').forEach(sel => sel.addEventListener('change', () => {
+    items[sel.dataset.bankCategory].category = sel.value;
+    sel.classList.remove('learned');
+  }));
+  updateBankImportButton();
+}
+
+function updateBankImportButton() {
+  const count = bankImport.items.filter(i => i.selected).length;
+  const btn = document.getElementById('btn-bank-import-confirm');
+  btn.textContent = `${count} ${count === 1 ? 'Buchung' : 'Buchungen'} importieren`;
+  btn.disabled = count === 0;
+  document.getElementById('bank-import-all').checked = count > 0 && count === bankImport.items.length;
+}
+
+function refreshBankImport() {
+  buildBankImportItems();
+  renderBankImportList();
+}
+
+function handleBankCsvFile(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let text = String(reader.result || '').replace(/^﻿/, '');
+    // Manche Banken liefern Windows-1252 statt UTF-8: dann erneut einlesen.
+    if (text.includes('�')) {
+      const retry = new FileReader();
+      retry.onload = () => startBankImport(String(retry.result || ''));
+      retry.readAsText(file, 'windows-1252');
+      return;
+    }
+    startBankImport(text);
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+function startBankImport(text) {
+  const rows = parseCsv(text, detectCsvDelimiter(text));
+  if (rows.length === 0) {
+    alert('Die Datei enthält keine lesbaren Zeilen.');
+    return;
+  }
+  // Überschriftszeile: erste Zeile mit "Datum"/"Date", davor stehen oft Kontoangaben.
+  let headerIndex = rows.slice(0, 40).findIndex(r => r.some(c => /datum|date|buchungstag|valuta/i.test(c)) && r.length >= 3);
+  const header = headerIndex > -1 ? rows[headerIndex] : [];
+  bankImport.rows = rows;
+  bankImport.dataStart = headerIndex + 1;
+  const sample = rows.slice(bankImport.dataStart, bankImport.dataStart + 30);
+  const width = Math.max(header.length, ...sample.map(r => r.length));
+  const names = Array.from({ length: width }, (_, i) => header[i] || `Spalte ${i + 1}`);
+  const cols = guessBankColumns(names, sample);
+
+  const options = (selected, allowNone) => (allowNone ? `<option value="-1"${selected < 0 ? ' selected' : ''}>–</option>` : '') +
+    names.map((n, i) => `<option value="${i}"${i === selected ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('');
+  document.getElementById('bank-col-date').innerHTML = options(cols.date, false);
+  document.getElementById('bank-col-text').innerHTML = options(cols.text, true);
+  document.getElementById('bank-col-amount').innerHTML = options(cols.amount, true);
+  document.getElementById('bank-col-debit').innerHTML = options(cols.debit, true);
+  document.getElementById('bank-col-credit').innerHTML = options(cols.credit, true);
+  populateAccountSelect('bank-import-account');
+
+  refreshBankImport();
+  openModal('bank-import-modal');
+}
+
+function confirmBankImport() {
+  const accountId = document.getElementById('bank-import-account').value;
+  const chosen = bankImport.items.filter(i => i.selected && i.category);
+  if (chosen.length === 0) return;
+  mutate(`${chosen.length} Bankbuchungen importiert (${getAccountName(accountId)})`, () => {
+    chosen.forEach(it => {
+      data.entries.push({ id: uid(), type: it.type, amount: it.amount, category: it.category, account: accountId, date: it.date, label: '', note: it.text });
+    });
+  });
+  closeModal('bank-import-modal');
+  populateEntryFilters();
+}
+
 function handleImportFile(e) {
   const file = e.target.files[0];
   e.target.value = '';
@@ -3527,6 +3790,15 @@ function init() {
     document.getElementById('import-file-input').click();
   });
   document.getElementById('import-file-input').addEventListener('change', handleImportFile);
+  document.getElementById('btn-bank-import').addEventListener('click', () => document.getElementById('bank-csv-input').click());
+  document.getElementById('bank-csv-input').addEventListener('change', handleBankCsvFile);
+  document.querySelectorAll('.bank-col, #bank-import-account').forEach(sel => sel.addEventListener('change', refreshBankImport));
+  document.getElementById('bank-import-all').addEventListener('change', e => {
+    bankImport.items.forEach(i => { i.selected = e.target.checked; });
+    renderBankImportList();
+  });
+  document.getElementById('btn-bank-import-confirm').addEventListener('click', confirmBankImport);
+  document.querySelector('[data-close-bank-import]').addEventListener('click', () => closeModal('bank-import-modal'));
 
   document.getElementById('btn-add-group').addEventListener('click', addNewGroup);
   document.getElementById('new-group-name').addEventListener('keydown', (e) => {

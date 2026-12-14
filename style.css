@@ -2817,3 +2817,71 @@ body {
 .price-lookup-status { margin: 6px 0 0; font-size: 0.78rem; color: var(--text-muted); min-height: 1em; }
 .price-lookup-status.ok { color: var(--income); }
 .price-lookup-status.error { color: var(--expense); }
+
+/* ---- Bank-CSV-Import ---- */
+.modal.modal-wide { max-width: 680px; }
+
+.bank-import-fields {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.bank-import-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  min-width: 0;
+}
+
+.bank-import-fields select,
+.bank-row-category {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.bank-import-summary { margin: 4px 0 6px; font-size: 0.8rem; color: var(--text-muted); }
+.bank-import-toolbar { margin-bottom: 4px; font-size: 0.82rem; }
+
+.bank-import-list {
+  max-height: 46vh;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+
+.bank-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas:
+    "check main amount"
+    ". category category";
+  align-items: center;
+  gap: 6px 10px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.bank-row > input { grid-area: check; width: 18px; height: 18px; accent-color: var(--accent); }
+.bank-row-main { grid-area: main; display: flex; flex-direction: column; min-width: 0; }
+.bank-row-text { font-size: 0.88rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-row-meta { font-size: 0.74rem; color: var(--text-muted); }
+.bank-row-amount { grid-area: amount; font-weight: 700; white-space: nowrap; }
+.bank-row-amount.income { color: var(--income); }
+.bank-row-category { grid-area: category; }
+.bank-row-category.learned { border-color: var(--accent); }
+.bank-row.duplicate { opacity: 0.55; }
+
+@media (max-width: 600px) {
+  .bank-import-fields { grid-template-columns: repeat(2, 1fr); }
+  .bank-import-list { max-height: 40vh; }
+}

@@ -656,6 +656,47 @@
   </div>
 </div>
 
+<div id="bank-import-modal" class="modal-overlay hidden">
+  <div class="modal modal-wide bank-import">
+    <div class="modal-header">
+      <h3>Bankbuchungen importieren</h3>
+      <button class="icon-btn modal-close" data-close="bank-import-modal" aria-label="Schließen">✕</button>
+    </div>
+
+    <div class="bank-import-fields">
+      <label>Konto
+        <select id="bank-import-account"></select>
+      </label>
+      <label>Datum
+        <select id="bank-col-date" class="bank-col"></select>
+      </label>
+      <label>Text
+        <select id="bank-col-text" class="bank-col"></select>
+      </label>
+      <label>Betrag (±)
+        <select id="bank-col-amount" class="bank-col"></select>
+      </label>
+      <label>Belastung
+        <select id="bank-col-debit" class="bank-col"></select>
+      </label>
+      <label>Gutschrift
+        <select id="bank-col-credit" class="bank-col"></select>
+      </label>
+    </div>
+
+    <p id="bank-import-summary" class="bank-import-summary"></p>
+    <div class="bank-import-toolbar">
+      <label class="checkbox-label"><input type="checkbox" id="bank-import-all"> Alle auswählen</label>
+    </div>
+    <div id="bank-import-list" class="bank-import-list"></div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn-secondary" data-close-bank-import>Abbrechen</button>
+      <button type="button" id="btn-bank-import-confirm" class="btn-primary">Importieren</button>
+    </div>
+  </div>
+</div>
+
 <div id="more-menu" class="modal-overlay sheet-overlay hidden">
   <div class="sheet">
     <div class="sheet-grab"></div>
@@ -672,6 +713,8 @@
       <button type="button" id="btn-export-csv" class="sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg> Excel-Export</button>
       <button type="button" id="btn-import" class="sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9m0 0-4 4m4-4 4 4"/><path d="M4 5h16"/></svg> Importieren</button>
       <input type="file" id="import-file-input" accept="application/json" class="hidden">
+      <button type="button" id="btn-bank-import" class="sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3l9 5H3z"/></svg> Bank-CSV importieren</button>
+      <input type="file" id="bank-csv-input" accept=".csv,text/csv,text/plain" class="hidden">
       <button type="button" id="btn-recent-moves" class="sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Letzte Änderungen</button>
       <button type="button" id="btn-theme" class="sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg> Darstellung: <span id="theme-label">Automatisch</span></button>
       <button type="button" id="btn-settings" class="sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3"/></svg> Einnahmen-Kategorien</button>
