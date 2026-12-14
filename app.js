@@ -2811,7 +2811,7 @@ function setView(view) {
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.view === view);
   });
-  const moreViews = ['depot', 'forecast', 'report'];
+  const moreViews = ['accounts', 'depot', 'forecast', 'report'];
   document.querySelectorAll('.bottom-tab').forEach(btn => {
     const active = btn.dataset.view ? btn.dataset.view === view : moreViews.includes(view);
     btn.classList.toggle('active', active);
@@ -3220,6 +3220,7 @@ function init() {
     });
   });
   document.getElementById('btn-tab-more').addEventListener('click', () => openModal('more-menu'));
+  document.getElementById('btn-tab-add').addEventListener('click', () => openEntryModal(null));
   document.getElementById('btn-more').addEventListener('click', () => openModal('more-menu'));
   document.querySelectorAll('[data-goto-view]').forEach(btn => {
     btn.addEventListener('click', () => { setView(btn.dataset.gotoView); window.scrollTo(0, 0); });
