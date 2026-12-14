@@ -2612,3 +2612,82 @@ body {
   font-size: 0.72rem;
   color: var(--text-muted);
 }
+
+/* ---- Auswertung: Kennzahlen, Kategorien mit Vorjahresvergleich ---- */
+.report-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.report-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.report-kpi-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.report-kpi-value {
+  font-size: 1.2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.report-kpi-value.positive { color: var(--income); }
+.report-kpi-value.negative { color: var(--expense); }
+
+.report-kpi-sub { font-size: 0.72rem; color: var(--text-muted); }
+
+.trend-swatch.bar { background: #b3b0a9; opacity: 1; }
+.trend-swatch.bar.above { background: var(--expense); opacity: 0.85; }
+
+.cat-delta {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.cat-delta.up { color: var(--expense); }
+.cat-delta.down { color: var(--income); }
+
+.cat-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 2px solid var(--border);
+  font-size: 0.9rem;
+}
+
+.cat-total strong { font-size: 1rem; }
+
+.cat-prev-note {
+  margin: 6px 0 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.cat-prev-note .cat-delta { margin: 0 0 0 4px; }
+
+@media (max-width: 700px) {
+  .report-kpis { grid-template-columns: repeat(2, 1fr); }
+  .report-kpi:first-child { grid-column: 1 / -1; }
+}

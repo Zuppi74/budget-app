@@ -261,6 +261,7 @@
       <div id="current-year" class="current-month">Jahr</div>
       <button id="btn-next-year" class="nav-btn" aria-label="Nächstes Jahr">›</button>
     </nav>
+    <div id="report-kpis" class="report-kpis"></div>
     <div class="panel report-panel">
       <table class="report-table">
         <thead>
@@ -294,18 +295,8 @@
       <h3 class="report-section-title">Ausgaben nach Kategorie</h3>
       <select id="report-category-month-select" class="report-month-select"></select>
     </div>
-    <div class="panel report-panel">
-      <table class="report-table">
-        <thead>
-          <tr>
-            <th>Kategorie</th>
-            <th>Ausgaben</th>
-            <th>Anteil</th>
-          </tr>
-        </thead>
-        <tbody id="report-category-body"></tbody>
-        <tfoot id="report-category-foot"></tfoot>
-      </table>
+    <div class="panel">
+      <div id="report-category-list"></div>
     </div>
 
     <div class="report-section-header">

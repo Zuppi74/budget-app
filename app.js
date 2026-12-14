@@ -2481,6 +2481,7 @@ function renderReportView() {
       <td style="color:${totalBalance < 0 ? 'var(--expense)' : 'var(--income)'}">${formatCurrency(totalBalance)}</td>
     </tr>`;
 
+  renderReportKpis(monthly);
   renderNetWorthTrendChart();
   renderExpenseTrendChart(monthly);
   renderReportCategoryTable();
@@ -2649,6 +2650,35 @@ function linearFit(points) {
   return { slope, intercept: (sumY - slope * sumX) / n };
 }
 
+function renderReportKpis(monthly) {
+  const year = state.reportYear;
+  const income = monthly.reduce((s, m) => s + m.income, 0);
+  const expense = monthly.reduce((s, m) => s + m.expense, 0);
+  const saldo = income - expense;
+  const activeMonths = monthly.filter(m => m.income > 0 || m.expense > 0).length;
+  const avgExpense = activeMonths > 0 ? expense / activeMonths : 0;
+  const netWorthChange = getTotalNetWorthUpTo(`${year}-12-31`) - getTotalNetWorthUpTo(`${year - 1}-12-31`);
+  // Auf ganze Franken gerundet, damit fünf Kacheln nebeneinander Platz haben.
+  const chf = v => `CHF ${Math.round(Math.abs(v)).toLocaleString('de-CH')}`;
+  const pct = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')} %`;
+  const signed = v => `${v >= 0 ? '+' : '−'}${chf(v)}`;
+
+  const cards = [
+    { label: 'Einnahmen', value: chf(income), cls: 'positive' },
+    { label: 'Ausgaben', value: chf(expense), cls: '' },
+    { label: 'Sparquote', value: income > 0 ? pct((saldo / income) * 100) : '–', sub: `Saldo ${signed(saldo)}`, cls: saldo < 0 ? 'negative' : 'positive' },
+    { label: 'Ø Ausgaben / Monat', value: chf(avgExpense), sub: activeMonths ? `über ${activeMonths} Monat${activeMonths === 1 ? '' : 'e'}` : '', cls: '' },
+    { label: 'Vermögen', value: signed(netWorthChange), sub: `Veränderung ${year}`, cls: netWorthChange < 0 ? 'negative' : 'positive' }
+  ];
+
+  document.getElementById('report-kpis').innerHTML = cards.map(c => `
+    <div class="report-kpi">
+      <span class="report-kpi-label">${c.label}</span>
+      <span class="report-kpi-value ${c.cls}">${c.value}</span>
+      ${c.sub ? `<span class="report-kpi-sub">${c.sub}</span>` : ''}
+    </div>`).join('');
+}
+
 function renderExpenseTrendChart(monthly) {
   const container = document.getElementById('report-trend-chart');
 
@@ -2672,13 +2702,15 @@ function renderExpenseTrendChart(monthly) {
   const xCenter = i => padL + slot * (i + 0.5);
   const yFor = v => baseY - (Math.min(Math.max(v, 0), maxValue) / maxValue) * plotH;
 
+  const avg = active.reduce((s, m) => s + m.expense, 0) / active.length;
+
+  // Neutral grau; nur Monate über dem Durchschnitt werden rot hervorgehoben.
   const bars = monthly.map((m, i) => {
     if (m.expense <= 0) return '';
     const h = Math.max((m.expense / maxValue) * plotH, 2);
-    return `<rect x="${(xCenter(i) - barW / 2).toFixed(1)}" y="${(baseY - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="var(--expense)" opacity="0.8"></rect>`;
+    const fill = m.expense > avg + 0.005 ? 'var(--expense)' : '#b3b0a9';
+    return `<rect x="${(xCenter(i) - barW / 2).toFixed(1)}" y="${(baseY - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${fill}" opacity="0.85"></rect>`;
   }).join('');
-
-  const avg = active.reduce((s, m) => s + m.expense, 0) / active.length;
   const avgLine = `<line x1="${padL}" y1="${yFor(avg).toFixed(1)}" x2="${W - padR}" y2="${yFor(avg).toFixed(1)}" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"></line>`;
 
   const fit = linearFit(active.map(m => ({ x: m.month, y: m.expense })));
@@ -2718,6 +2750,7 @@ function renderExpenseTrendChart(monthly) {
     <div class="trend-months">${labels}</div>
     <div class="trend-legend">
       <span class="trend-legend-item"><span class="trend-swatch bar"></span>Ausgaben pro Monat</span>
+      <span class="trend-legend-item"><span class="trend-swatch bar above"></span>über Durchschnitt</span>
       <span class="trend-legend-item"><span class="trend-swatch avg"></span>Durchschnitt ${formatCurrency(avg)}</span>
       <span class="trend-legend-item"><span class="trend-swatch trend"></span>Trend</span>
     </div>
@@ -2789,59 +2822,79 @@ function renderCategoryMonthMatrix() {
     <p class="matrix-hint">Beträge in CHF, gerundet. Dunklere Zellen = teurere Monate innerhalb der Kategorie.</p>`;
 }
 
-function renderReportCategoryTable() {
-  populateReportCategoryMonthSelect();
-  const select = document.getElementById('report-category-month-select');
-  const monthFilter = select.value;
-
-  const filteredExpenses = data.entries.filter(e => {
-    if (e.type !== 'expense') return false;
-    const d = new Date(e.date + 'T00:00:00');
-    if (d.getFullYear() !== state.reportYear) return false;
-    if (monthFilter !== 'all' && d.getMonth() !== parseInt(monthFilter, 10)) return false;
-    return true;
-  });
-
+function getExpenseTotalsByCategory(year, monthFilter) {
   const totals = {};
-  filteredExpenses.forEach(e => {
+  data.entries.forEach(e => {
+    if (e.type !== 'expense') return;
+    const d = new Date(e.date + 'T00:00:00');
+    if (d.getFullYear() !== year) return;
+    if (monthFilter !== 'all' && d.getMonth() !== parseInt(monthFilter, 10)) return;
     totals[e.category] = (totals[e.category] || 0) + e.amount;
   });
+  return totals;
+}
+
+function renderReportCategoryTable() {
+  populateReportCategoryMonthSelect();
+  const monthFilter = document.getElementById('report-category-month-select').value;
+  const container = document.getElementById('report-category-list');
+  const totals = getExpenseTotalsByCategory(state.reportYear, monthFilter);
+  const prevTotals = getExpenseTotalsByCategory(state.reportYear - 1, monthFilter);
+  const hasPrev = Object.keys(prevTotals).length > 0;
 
   const items = Object.entries(totals)
-    .map(([categoryId, value]) => ({ name: getCategoryDisplayName(categoryId), value }))
+    .map(([categoryId, value]) => ({ name: getCategoryDisplayName(categoryId), value, prev: prevTotals[categoryId] || 0 }))
     .sort((a, b) => b.value - a.value);
 
-  const totalExpense = items.reduce((s, i) => s + i.value, 0);
+  if (items.length === 0) {
+    container.innerHTML = '<p class="empty-hint">Keine Ausgaben in diesem Zeitraum.</p>';
+    return;
+  }
 
-  const body = document.getElementById('report-category-body');
-  const foot = document.getElementById('report-category-foot');
+  const total = items.reduce((s, i) => s + i.value, 0);
+  const prevTotal = Object.values(prevTotals).reduce((s, v) => s + v, 0);
+  const maxValue = Math.max(...items.map(i => i.value), 1);
+
+  // Mehr ausgegeben als im Vorjahr = rot (Warnsignal), weniger = grün.
+  const delta = (value, prev) => {
+    if (!hasPrev) return '';
+    if (prev < 0.005) return '<span class="cat-delta new">neu</span>';
+    const change = ((value - prev) / prev) * 100;
+    if (Math.abs(change) < 0.5) return '<span class="cat-delta">± 0 %</span>';
+    const cls = change > 0 ? 'up' : 'down';
+    return `<span class="cat-delta ${cls}">${change > 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(0)} %</span>`;
+  };
+
+  const rows = items.map((item, i) => {
+    const share = total > 0 ? (item.value / total) * 100 : 0;
+    const widthPct = Math.max((item.value / maxValue) * 100, 2);
+    return `
+      <div class="bar-list-row">
+        <div class="bar-list-top">
+          <span class="bar-list-name">${escapeHtml(item.name)}</span>
+          <span class="bar-list-value">${formatCurrency(item.value)} <span class="bar-list-share">${share.toFixed(1).replace('.', ',')} %</span></span>
+        </div>
+        <div class="bar-list-track">
+          <div class="bar-list-fill" style="width:${widthPct}%;background:${CHART_COLORS[i % CHART_COLORS.length]}"></div>
+        </div>
+        ${delta(item.value, item.prev)}
+      </div>`;
+  }).join('');
 
   const periodLabel = monthFilter === 'all'
     ? String(state.reportYear)
     : `${monthOnlyFmt.format(new Date(state.reportYear, parseInt(monthFilter, 10), 1)).replace(/^./, c => c.toUpperCase())} ${state.reportYear}`;
+  const prevNote = hasPrev
+    ? `Vorjahr: ${formatCurrency(prevTotal)} ${delta(total, prevTotal)}`
+    : 'Kein Vorjahresvergleich – für das Vorjahr sind keine Ausgaben erfasst.';
 
-  if (items.length === 0) {
-    body.innerHTML = '<tr class="report-empty-month"><td colspan="3">Keine Ausgaben in diesem Zeitraum.</td></tr>';
-    foot.innerHTML = '';
-    return;
-  }
-
-  body.innerHTML = items.map(item => {
-    const share = totalExpense > 0 ? (item.value / totalExpense) * 100 : 0;
-    return `
-      <tr>
-        <td>${escapeHtml(item.name)}</td>
-        <td class="col-expense">${formatCurrency(item.value)}</td>
-        <td>${share.toFixed(1).replace('.', ',')} %</td>
-      </tr>`;
-  }).join('');
-
-  foot.innerHTML = `
-    <tr>
-      <td>Total ${periodLabel}</td>
-      <td class="col-expense">${formatCurrency(totalExpense)}</td>
-      <td>100,0 %</td>
-    </tr>`;
+  container.innerHTML = `
+    <div class="bar-list">${rows}</div>
+    <div class="cat-total">
+      <span>Total ${periodLabel}</span>
+      <strong>${formatCurrency(total)}</strong>
+    </div>
+    <p class="cat-prev-note">${prevNote}</p>`;
 }
 
 function render() {
