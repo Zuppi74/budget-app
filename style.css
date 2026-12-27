@@ -2885,3 +2885,24 @@ body {
   .bank-import-fields { grid-template-columns: repeat(2, 1fr); }
   .bank-import-list { max-height: 40vh; }
 }
+
+/* ---- Sicherung (iCloud Drive) ---- */
+.backup-reminder {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(201, 147, 47, 0.14);
+  color: var(--warn-text);
+  font-size: 0.86rem;
+}
+
+.backup-reminder-text { flex: 1 1 220px; }
+.backup-reminder-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+.sheet-item-text { display: flex; flex-direction: column; gap: 1px; }
+.sheet-item-sub { font-size: 0.72rem; color: var(--text-muted); }

@@ -3002,6 +3002,7 @@ function render() {
   renderEntries(getFilteredEntries(entries));
   renderAccountBalancesPanel();
   renderHero(entries);
+  renderBackupReminder();
   renderBudgetStatusPanel(entries);
   renderChart(entries);
   if (state.view === 'budget') renderBudgetView();
@@ -3339,17 +3340,81 @@ function closeModal(id) {
   document.getElementById(id).classList.add('hidden');
 }
 
-function exportData() {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
+const BACKUP_KEY = 'budgetapp_last_backup';
+const BACKUP_SNOOZE_KEY = 'budgetapp_backup_snooze';
+const BACKUP_INTERVAL_DAYS = 14;
+const BACKUP_FILE_NAME = 'budget-app-sicherung.json';
+
+function readPref(key) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+
+function writePref(key, value) {
+  try { localStorage.setItem(key, value); } catch (e) { /* nur für diese Sitzung */ }
+}
+
+function daysSince(iso) {
+  return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+}
+
+function downloadBackup(json) {
+  const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
   const a = document.createElement('a');
-  const dateStr = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = `budget-app-daten-${dateStr}.json`;
+  a.download = BACKUP_FILE_NAME;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+/* Auf dem Handy über das Teilen-Menü ("In Dateien sichern" → iCloud Drive),
+   immer unter demselben Dateinamen, damit es eine Sicherungsdatei bleibt.
+   Am Computer bietet das Teilen-Menü kein Speichern in Dateien an, dort
+   wird die Datei normal heruntergeladen. */
+async function exportData() {
+  const json = JSON.stringify(data, null, 2);
+  const file = new File([json], BACKUP_FILE_NAME, { type: 'application/json' });
+  const isTouch = window.matchMedia('(pointer: coarse)').matches;
+  if (isTouch && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Budget-App Sicherung' });
+      markBackupDone();
+    } catch (err) {
+      if (err.name !== 'AbortError') { downloadBackup(json); markBackupDone(); }
+    }
+    return;
+  }
+  downloadBackup(json);
+  markBackupDone();
+}
+
+function markBackupDone() {
+  writePref(BACKUP_KEY, new Date().toISOString());
+  renderBackupReminder();
+}
+
+function renderBackupReminder() {
+  const last = readPref(BACKUP_KEY);
+  document.getElementById('backup-last').textContent = last ? `zuletzt ${dateFmt.format(new Date(last))}` : 'noch nie gesichert';
+
+  const el = document.getElementById('backup-reminder');
+  const snoozeUntil = readPref(BACKUP_SNOOZE_KEY);
+  const due = !last || daysSince(last) >= BACKUP_INTERVAL_DAYS;
+  const snoozed = snoozeUntil && Date.now() < new Date(snoozeUntil).getTime();
+  if (data.entries.length === 0 || !due || snoozed) {
+    el.classList.add('hidden');
+    return;
+  }
+  document.getElementById('backup-reminder-text').textContent = last
+    ? `Letzte Sicherung vor ${daysSince(last)} Tagen. Sichere deine Daten in iCloud Drive, damit nichts verloren geht.`
+    : 'Deine Daten sind noch nicht gesichert. Sichere sie in iCloud Drive, damit nichts verloren geht.';
+  el.classList.remove('hidden');
+}
+
+function snoozeBackupReminder() {
+  writePref(BACKUP_SNOOZE_KEY, new Date(Date.now() + 3 * 86400000).toISOString());
+  renderBackupReminder();
 }
 
 function csvEscape(value) {
@@ -3785,6 +3850,8 @@ function init() {
   });
 
   document.getElementById('btn-export').addEventListener('click', exportData);
+  document.getElementById('btn-backup-now').addEventListener('click', exportData);
+  document.getElementById('btn-backup-later').addEventListener('click', snoozeBackupReminder);
   document.getElementById('btn-export-csv').addEventListener('click', exportEntriesAsCsv);
   document.getElementById('btn-import').addEventListener('click', () => {
     document.getElementById('import-file-input').click();
