@@ -2906,3 +2906,14 @@ body {
 
 .sheet-item-text { display: flex; flex-direction: column; gap: 1px; }
 .sheet-item-sub { font-size: 0.72rem; color: var(--text-muted); }
+
+/* ---- Übersicht: Prognose Monatsende ---- */
+.forecast-main { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 8px; font-size: 0.9rem; }
+.forecast-end { font-size: 1.35rem; color: var(--income); white-space: nowrap; }
+.forecast-line { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 0.84rem; color: var(--text-muted); }
+.forecast-line > span:last-child { color: var(--text); white-space: nowrap; }
+.forecast-line > .forecast-plus { color: var(--income); }
+.forecast-note { margin: 8px 0 0; font-size: 0.8rem; color: var(--text-muted); }
+.forecast-worst { color: var(--text); white-space: nowrap; }
+.forecast-accounts { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
+#month-forecast .negative { color: var(--expense); }

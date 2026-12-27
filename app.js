@@ -761,6 +761,70 @@ function renderHero(entries) {
     </div>`;
 }
 
+function getAccountBalanceUpTo(account, cutoffDate) {
+  return data.entries.reduce((s, e) => {
+    if (e.date > cutoffDate) return s;
+    if (e.type === 'transfer') {
+      if (e.fromAccount === account.id) return s - e.amount;
+      if (e.toAccount === account.id) return s + e.amount;
+      return s;
+    }
+    if (e.account !== account.id) return s;
+    return s + (e.type === 'income' ? e.amount : -e.amount);
+  }, account.balance);
+}
+
+/* Heutiger Stand plus alles, was bis Monatsende noch geplant ist. Nur für den
+   laufenden Monat sinnvoll, deshalb sonst ausgeblendet. */
+function renderMonthForecast(entries) {
+  const now = new Date();
+  const isCurrentMonth = state.year === now.getFullYear() && state.month === now.getMonth();
+  document.getElementById('month-forecast-panel').classList.toggle('hidden', !isCurrentMonth);
+  if (!isCurrentMonth) return;
+
+  const key = monthKey(state.year, state.month);
+  const todayStr = `${key}-${String(now.getDate()).padStart(2, '0')}`;
+  const lastDay = daysInMonth(state.year, state.month);
+  const endStr = `${key}-${String(lastDay).padStart(2, '0')}`;
+  const endLabel = `${lastDay}.${String(state.month + 1).padStart(2, '0')}.`;
+
+  const planned = entries.filter(e => e.date > todayStr);
+  const sumOf = type => planned.filter(e => e.type === type).reduce((s, e) => s + e.amount, 0);
+  const plannedIncome = sumOf('income');
+  const plannedExpense = sumOf('expense');
+  const accounts = data.accounts.map(a => ({
+    name: a.name,
+    today: getAccountBalanceUpTo(a, todayStr),
+    end: getAccountBalanceUpTo(a, endStr)
+  }));
+  const today = accounts.reduce((s, a) => s + a.today, 0);
+  const end = accounts.reduce((s, a) => s + a.end, 0);
+
+  // Geplante Ausgaben sind in "spent" schon enthalten und zählen nicht doppelt.
+  const openBudget = getAllCategoriesFlat().reduce((sum, cat) => {
+    const spent = entries.filter(e => e.type === 'expense' && e.category === cat.id).reduce((s, e) => s + e.amount, 0);
+    const available = getBudget(cat.id, state.year, state.month) + getRolloverForMonth(cat.id, state.year, state.month);
+    return sum + Math.max(available - spent, 0);
+  }, 0);
+
+  const cls = v => (v < -0.005 ? ' negative' : '');
+  const row = (label, value, valueClass) => `<div class="forecast-line"><span>${label}</span><span class="${valueClass || ''}">${value}</span></div>`;
+  const changed = accounts.filter(a => Math.abs(a.end - a.today) > 0.005 || a.end < -0.005);
+
+  document.getElementById('month-forecast').innerHTML = `
+    <div class="forecast-main">
+      <span>Voraussichtlich am ${endLabel}</span>
+      <strong class="forecast-end${cls(end)}">${formatCurrency(end)}</strong>
+    </div>
+    ${row('Stand heute, alle Konten', formatCurrency(today))}
+    ${plannedIncome > 0 ? row('Noch geplante Einnahmen', `+ ${formatCurrency(plannedIncome)}`, 'forecast-plus') : ''}
+    ${plannedExpense > 0 ? row('Noch geplante Ausgaben', `− ${formatCurrency(plannedExpense)}`) : ''}
+    ${planned.length === 0 ? '<p class="forecast-note">Bis Monatsende sind keine weiteren Buchungen geplant.</p>' : ''}
+    ${openBudget > 0.005 ? `<p class="forecast-note">Brauchst du auch dein restliches Budget von ${formatCurrency(openBudget)} auf, bleiben <strong class="forecast-worst${cls(end - openBudget)}">${formatCurrency(end - openBudget)}</strong>.</p>` : ''}
+    ${accounts.length > 1 && changed.length ? `<div class="forecast-accounts">${changed.map(a =>
+      row(escapeHtml(a.name), `${formatAmountCompact(a.today)} → <strong class="${cls(a.end).trim()}">${formatAmountCompact(a.end)}</strong>`)).join('')}</div>` : ''}`;
+}
+
 /* Zeigt die Kategorien mit gesetztem Budget, die am stärksten ausgeschöpft
    sind (überzogene zuerst), damit die Übersicht zeigt, wo es eng wird. */
 function renderBudgetStatusPanel(entries) {
@@ -3003,6 +3067,7 @@ function render() {
   renderAccountBalancesPanel();
   renderHero(entries);
   renderBackupReminder();
+  renderMonthForecast(entries);
   renderBudgetStatusPanel(entries);
   renderChart(entries);
   if (state.view === 'budget') renderBudgetView();
