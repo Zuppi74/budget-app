@@ -2952,26 +2952,27 @@ function renderCategoryMonthMatrix() {
 
   const addInto = (target, values) => values.forEach((v, i) => { target[i] += v; });
   const groups = data.categoryGroups.map(group => {
-    const cats = group.categories.filter(c => sums[c.id]).map(c => ({ label: `${c.icon ? c.icon + ' ' : ''}${c.name}`, values: sums[c.id] }));
+    const cats = group.categories.filter(c => sums[c.id]).map(c => ({ id: c.id, label: `${c.icon ? c.icon + ' ' : ''}${c.name}`, values: sums[c.id] }));
     const values = new Array(12).fill(0);
     cats.forEach(c => addInto(values, c.values));
-    return { name: group.name, cats, values };
+    return { id: `group:${group.id}`, name: group.name, cats, values };
   }).filter(g => g.cats.length > 0);
-  if (sums.__none__) groups.push({ name: 'Gelöschte Kategorien', cats: [], values: sums.__none__ });
+  if (sums.__none__) groups.push({ id: '__none__', name: 'Gelöschte Kategorien', cats: [], values: sums.__none__ });
 
   const monthTotals = new Array(12).fill(0);
   groups.forEach(g => addInto(monthTotals, g.values));
   const sum = values => values.reduce((a, b) => a + b, 0);
-  const cell = (v, rowMax) => {
+  const link = (id, month) => id ? ` role="button" tabindex="0" data-category-entries="${escapeHtml(id)}" data-month="${month}"` : '';
+  const cell = (v, rowMax, id, month) => {
     if (v < 0.005) return '<td class="matrix-empty">–</td>';
     const bg = rowMax ? ` style="background:rgba(var(--shade-rgb),${(0.02 + (v / rowMax) * 0.14).toFixed(3)})"` : '';
-    return `<td${bg}>${formatAxisValue(v)}</td>`;
+    return `<td${bg}${link(id, month)}>${formatAxisValue(v)}</td>`;
   };
 
   const head = `<tr><th>Kategorie</th>${MONTH_SHORT.map(m => `<th>${m}</th>`).join('')}<th>Total</th></tr>`;
   const body = groups.map(g => `
-    <tr class="matrix-group"><td>${escapeHtml(g.name)}</td>${g.values.map(v => cell(v, 0)).join('')}<td>${formatAxisValue(sum(g.values))}</td></tr>
-    ${g.cats.map(c => `<tr><td>${escapeHtml(c.label)}</td>${c.values.map(v => cell(v, Math.max(...c.values))).join('')}<td class="matrix-total">${formatAxisValue(sum(c.values))}</td></tr>`).join('')}
+    <tr class="matrix-group"><td${link(g.id, 'all')}>${escapeHtml(g.name)}</td>${g.values.map((v, m) => cell(v, 0, g.id, m)).join('')}<td${link(g.id, 'all')}>${formatAxisValue(sum(g.values))}</td></tr>
+    ${g.cats.map(c => `<tr><td${link(c.id, 'all')}>${escapeHtml(c.label)}</td>${c.values.map((v, m) => cell(v, Math.max(...c.values), c.id, m)).join('')}<td class="matrix-total"${link(c.id, 'all')}>${formatAxisValue(sum(c.values))}</td></tr>`).join('')}
   `).join('');
   const foot = `<tr><td>Total</td>${monthTotals.map(v => `<td>${v < 0.005 ? '–' : formatAxisValue(v)}</td>`).join('')}<td>${formatAxisValue(sum(monthTotals))}</td></tr>`;
 
@@ -2981,7 +2982,7 @@ function renderCategoryMonthMatrix() {
       <tbody>${body}</tbody>
       <tfoot>${foot}</tfoot>
     </table>
-    <p class="matrix-hint">Beträge in CHF, gerundet. Dunklere Zellen = teurere Monate innerhalb der Kategorie.</p>`;
+    <p class="matrix-hint">Beträge in CHF, gerundet. Dunklere Zellen = teurere Monate innerhalb der Kategorie. Kategorie oder Betrag antippen zeigt die Ausgaben.</p>`;
 }
 
 function getExpenseTotalsByCategory(year, monthFilter) {
@@ -3005,7 +3006,7 @@ function renderReportCategoryTable() {
   const hasPrev = Object.keys(prevTotals).length > 0;
 
   const items = Object.entries(totals)
-    .map(([categoryId, value]) => ({ name: getCategoryDisplayName(categoryId), value, prev: prevTotals[categoryId] || 0 }))
+    .map(([categoryId, value]) => ({ id: categoryId, name: getCategoryDisplayName(categoryId), value, prev: prevTotals[categoryId] || 0 }))
     .sort((a, b) => b.value - a.value);
 
   if (items.length === 0) {
@@ -3031,7 +3032,7 @@ function renderReportCategoryTable() {
     const share = total > 0 ? (item.value / total) * 100 : 0;
     const widthPct = Math.max((item.value / maxValue) * 100, 2);
     return `
-      <div class="bar-list-row">
+      <div class="bar-list-row" role="button" tabindex="0" data-category-entries="${escapeHtml(item.id)}" data-month="${monthFilter}">
         <div class="bar-list-top">
           <span class="bar-list-name">${escapeHtml(item.name)}</span>
           <span class="bar-list-value">${formatCurrency(item.value)} <span class="bar-list-share">${share.toFixed(1).replace('.', ',')} %</span></span>
@@ -3059,7 +3060,57 @@ function renderReportCategoryTable() {
     <p class="cat-prev-note">${prevNote}</p>`;
 }
 
+/* Einzelne Ausgaben einer Kategorie im Auswertungsjahr, month = 'all' oder
+   Monatsindex. categoryId kann auch 'group:<id>' (ganze Gruppe) oder
+   '__none__' (alle gelöschten Kategorien zusammen) sein. */
+let categoryEntriesFilter = null;
+
+function openCategoryEntriesModal(categoryId, month) {
+  categoryEntriesFilter = { categoryId, year: state.reportYear, month };
+  renderCategoryEntriesModal();
+  openModal('category-entries-modal');
+  document.querySelector('#category-entries-modal .modal').scrollTop = 0;
+}
+
+function renderCategoryEntriesModal() {
+  if (!categoryEntriesFilter) return;
+  const { categoryId, year, month } = categoryEntriesFilter;
+  const prefix = month === 'all' ? `${year}-` : `${year}-${String(Number(month) + 1).padStart(2, '0')}-`;
+  const group = data.categoryGroups.find(g => `group:${g.id}` === categoryId);
+  const matches = (e) => {
+    if (categoryId === '__none__') return !findCategory(e.category);
+    if (group) return group.categories.some(c => c.id === e.category);
+    return e.category === categoryId;
+  };
+  const entries = data.entries
+    .filter(e => e.type === 'expense' && e.date.startsWith(prefix) && matches(e))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const sum = list => list.reduce((s, e) => s + e.amount, 0);
+  const monthName = m => monthOnlyFmt.format(new Date(year, m, 1));
+
+  document.getElementById('category-entries-title').textContent =
+    categoryId === '__none__' ? 'Gelöschte Kategorien' : group ? group.name : getCategoryDisplayName(categoryId);
+  document.getElementById('category-entries-summary').innerHTML = `
+    <span>${month === 'all' ? year : `${monthName(Number(month))} ${year}`} · ${entries.length} ${entries.length === 1 ? 'Ausgabe' : 'Ausgaben'}</span>
+    <strong>${formatCurrency(sum(entries))}</strong>`;
+
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const byMonth = new Map();
+  entries.forEach(e => {
+    const m = Number(e.date.slice(5, 7)) - 1;
+    if (!byMonth.has(m)) byMonth.set(m, []);
+    byMonth.get(m).push(e);
+  });
+  document.getElementById('category-entries-list').innerHTML = entries.length === 0
+    ? '<p class="empty-hint">Keine Ausgaben in diesem Zeitraum.</p>'
+    : [...byMonth].map(([m, list]) => `
+      ${month === 'all' ? `<div class="category-entries-month"><span>${monthName(m)}</span><span>${formatCurrency(sum(list))}</span></div>` : ''}
+      ${list.map(e => renderEntryRow(e, todayStr)).join('')}`).join('');
+}
+
 function render() {
+  renderCategoryEntriesModal();
   renderMonthLabel();
   const entries = getEntriesForCurrentMonth();
   renderSummary(entries);
@@ -3976,6 +4027,25 @@ function init() {
     btn.addEventListener('click', () => applyForecastPreset(btn.dataset.forecastPreset));
   });
 
+
+  ['report-category-list', 'report-category-matrix'].forEach(id => {
+    const container = document.getElementById(id);
+    const open = (e) => {
+      const target = e.target.closest('[data-category-entries]');
+      if (!target) return;
+      e.preventDefault();
+      openCategoryEntriesModal(target.dataset.categoryEntries, target.dataset.month);
+    };
+    container.addEventListener('click', open);
+    container.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') open(e);
+    });
+  });
+
+  document.getElementById('category-entries-list').addEventListener('click', (e) => {
+    const row = e.target.closest('.entry-row');
+    if (row) openEntryModal(row.dataset.id);
+  });
 
   document.querySelectorAll('.modal-close').forEach(btn => {
     btn.addEventListener('click', () => closeModal(btn.dataset.close));

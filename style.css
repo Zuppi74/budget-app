@@ -2917,3 +2917,16 @@ body {
 .forecast-worst { color: var(--text); white-space: nowrap; }
 .forecast-accounts { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
 #month-forecast .negative { color: var(--expense); }
+
+/* ---- Auswertung: Ausgaben einer Kategorie ---- */
+[data-category-entries] { cursor: pointer; }
+.bar-list-row[data-category-entries] { margin: -6px; padding: 6px; border-radius: 8px; }
+.bar-list-row[data-category-entries] .bar-list-value::after { content: "›"; margin-left: 6px; color: var(--text-muted); }
+.category-entries-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 0.86rem; color: var(--text-muted); }
+.category-entries-summary strong { font-size: 1.15rem; color: var(--text); white-space: nowrap; }
+.category-entries-month { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 6px 8px; border-radius: 8px; background: var(--bg); font-size: 0.8rem; font-weight: 600; }
+@media (hover: hover) {
+  .bar-list-row[data-category-entries]:hover { background: var(--bg); }
+  .bar-list-row[data-category-entries]:hover .bar-list-track { background: var(--border); }
+  .matrix-table td[data-category-entries]:hover { text-decoration: underline; }
+}
