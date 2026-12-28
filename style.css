@@ -2956,3 +2956,21 @@ body {
 .partner-settled summary { padding: 8px 0; font-size: 0.84rem; color: var(--text-muted); cursor: pointer; }
 #entry-form .entry-split-inputs input,
 #entry-form .entry-split-inputs select { width: 100%; min-width: 0; background: var(--surface); }
+
+/* ---- Kontostände abgleichen ---- */
+button.account-balance { border: none; background: none; color: var(--text); font-family: inherit; }
+button.account-balance.negative { color: var(--expense); }
+.reconcile-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: 12px 0; font-size: 0.82rem; color: var(--text-muted); }
+.reconcile-intro { margin: 0 0 6px; font-size: 0.84rem; color: var(--text-muted); }
+.reconcile-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.reconcile-row:last-child { border-bottom: none; }
+.reconcile-info { display: flex; flex-direction: column; min-width: 0; }
+.reconcile-info label { font-size: 0.92rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reconcile-info span { font-size: 0.78rem; color: var(--text-muted); }
+.reconcile-input { display: flex; gap: 6px; }
+.reconcile-input button { padding: 0 11px; }
+.reconcile-input input { width: 118px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-family: inherit; font-size: 1rem; text-align: right; }
+.reconcile-input input::placeholder { color: var(--faint); }
+.reconcile-diff { grid-column: 1 / -1; font-size: 0.8rem; font-weight: 600; text-align: right; }
+.reconcile-diff:empty { display: none; }
+.reconcile-diff.error { color: var(--expense); }

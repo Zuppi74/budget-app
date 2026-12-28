@@ -80,6 +80,14 @@
       </div>
     </div>
 
+    <div id="reconcile-reminder" class="backup-reminder hidden" role="status">
+      <span id="reconcile-reminder-text" class="backup-reminder-text"></span>
+      <div class="backup-reminder-actions">
+        <button type="button" id="btn-reconcile-later" class="btn-secondary">Später</button>
+        <button type="button" id="btn-reconcile-now" class="btn-primary">Abgleichen</button>
+      </div>
+    </div>
+
     <section id="overview-hero" class="hero"></section>
 
     <div class="panels-col">
@@ -186,6 +194,10 @@
     <div class="budget-summary">
       <span class="summary-label">Gesamtvermögen</span>
       <span id="accounts-total" class="summary-value">CHF 0.00</span>
+    </div>
+    <div class="reconcile-bar">
+      <span id="reconcile-last"></span>
+      <button type="button" id="btn-reconcile-accounts" class="btn-secondary">Kontostände abgleichen</button>
     </div>
     <div id="accounts-list" class="accounts-list"></div>
     <div class="account-add panel">
@@ -410,10 +422,26 @@
       <label for="settlement-note">Notiz</label>
       <input type="text" id="settlement-note" placeholder="Optional">
 
-      <p class="recurring-hint">Zählt nicht als Einnahme oder Ausgabe, sondern gleicht nur den offenen Betrag aus.</p>
+      <p id="settlement-hint" class="recurring-hint"></p>
 
       <div class="modal-actions">
         <button type="button" id="btn-delete-settlement" class="btn-danger hidden">Löschen</button>
+        <button type="submit" class="btn-primary">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="reconcile-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Kontostände abgleichen</h3>
+      <button class="icon-btn modal-close" data-close="reconcile-modal" aria-label="Schließen">✕</button>
+    </div>
+    <form id="reconcile-form" novalidate>
+      <p class="reconcile-intro">Gib den heutigen Stand aus deiner Bank-App ein. Stimmt ein Konto, lass das Feld leer.</p>
+      <div id="reconcile-list"></div>
+      <div class="modal-actions">
         <button type="submit" class="btn-primary">Speichern</button>
       </div>
     </form>

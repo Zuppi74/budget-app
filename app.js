@@ -288,6 +288,7 @@ function getEntryCategoryLabel(entry) {
     return `${getAccountName(entry.fromAccount)} → ${getAccountName(entry.toAccount)}`;
   }
   if (entry.type === 'settlement') return `Zahlung ${entry.direction === 'in' ? 'von' : 'an'} ${PARTNER}`;
+  if (entry.type === 'adjustment') return 'Korrektur Kontostand';
   return entry.type === 'expense' ? getCategoryName(entry.category) : entry.category;
 }
 
@@ -300,10 +301,11 @@ function getAccountName(accountId) {
   return account ? account.name : 'Gelöschtes Konto';
 }
 
+/* Stand von heute: Buchungen mit künftigem Datum zählen noch nicht, damit
+   der Betrag mit der Bank übereinstimmt. */
 function getAccountCurrentBalance(accountId) {
   const account = findAccount(accountId);
-  if (!account) return 0;
-  return account.balance + data.entries.reduce((s, e) => s + getEntryAccountDelta(e, accountId), 0);
+  return account ? roundCents(getAccountBalanceUpTo(account, localDateStr())) : 0;
 }
 
 /* ---------- Geteilte Ausgaben ----------
@@ -332,7 +334,7 @@ function getEntryAccountDelta(e, accountId) {
   }
   if (e.account !== accountId) return 0;
   if (e.type === 'income') return e.amount;
-  if (e.type === 'settlement') return e.direction === 'in' ? e.amount : -e.amount;
+  if (e.type === 'settlement' || e.type === 'adjustment') return e.direction === 'in' ? e.amount : -e.amount;
   if (e.split) return e.split.paidBy === 'me' ? -e.split.total : 0;
   return -e.amount;
 }
@@ -427,7 +429,14 @@ function openSettlementModal(entryId) {
   form.reset();
   form.dataset.entryId = entryId || '';
   populateAccountSelect('settlement-account');
-  document.getElementById('settlement-title').textContent = entry ? 'Zahlung bearbeiten' : 'Zahlung erfassen';
+  const isAdjustment = !!entry && entry.type === 'adjustment';
+  form.dataset.type = isAdjustment ? 'adjustment' : 'settlement';
+  document.getElementById('settlement-title').textContent = isAdjustment ? 'Korrektur bearbeiten' : entry ? 'Zahlung bearbeiten' : 'Zahlung erfassen';
+  document.querySelector('[data-settlement-direction="in"]').textContent = isAdjustment ? 'Konto erhöhen' : `${PARTNER} zahlt mir`;
+  document.querySelector('[data-settlement-direction="out"]').textContent = isAdjustment ? 'Konto verringern' : `Ich zahle ${PARTNER}`;
+  document.getElementById('settlement-hint').textContent = isAdjustment
+    ? 'Zählt nicht als Einnahme oder Ausgabe, sondern gleicht nur den Kontostand an die Bank an.'
+    : 'Zählt nicht als Einnahme oder Ausgabe, sondern gleicht nur den offenen Betrag aus.';
   document.getElementById('btn-delete-settlement').classList.toggle('hidden', !entry);
   if (entry) {
     setSettlementDirection(entry.direction);
@@ -456,10 +465,11 @@ function handleSettlementSubmit(ev) {
   };
   if (!values.amount || values.amount <= 0 || !values.account || !values.date) return;
   const id = form.dataset.entryId;
-  const label = getEntryCategoryLabel({ type: 'settlement', ...values });
+  const type = form.dataset.type;
+  const label = getEntryCategoryLabel({ type, ...values });
   mutate(`${label} ${id ? 'bearbeitet' : 'erfasst'} (${formatCurrency(values.amount)})`, () => {
     if (id) Object.assign(data.entries.find(e => e.id === id), values);
-    else data.entries.push({ id: uid(), type: 'settlement', ...values });
+    else data.entries.push({ id: uid(), type, ...values });
   });
   closeModal('settlement-modal');
 }
@@ -474,9 +484,97 @@ function deleteCurrentSettlement() {
   closeModal('settlement-modal');
 }
 
+/* ---------- Kontostände abgleichen ----------
+   Differenzen zur Bank werden als Einträge mit type 'adjustment' gebucht
+   (amount immer positiv, direction 'in' oder 'out'). data.lastReconciled
+   ist das Datum des letzten Abgleichs und steuert den Monatshinweis. */
+const RECONCILE_SNOOZE_KEY = 'budgetapp_reconcile_snooze';
+
+function renderReconcileReminder() {
+  const last = data.lastReconciled;
+  document.getElementById('reconcile-last').textContent = last
+    ? `Zuletzt abgeglichen am ${dateFmt.format(new Date(last + 'T00:00:00'))}` : 'Noch nie abgeglichen';
+  const todayStr = localDateStr();
+  const done = last && last.slice(0, 7) >= todayStr.slice(0, 7);
+  const snoozed = (readPref(RECONCILE_SNOOZE_KEY) || '') > todayStr;
+  document.getElementById('reconcile-reminder').classList.toggle('hidden', data.entries.length === 0 || !!done || snoozed);
+  document.getElementById('reconcile-reminder-text').textContent =
+    `${monthOnlyFmt.format(new Date())}: Stimmen deine Kontostände noch mit der Bank überein?`;
+}
+
+function snoozeReconcileReminder() {
+  const until = new Date();
+  until.setDate(until.getDate() + 3);
+  writePref(RECONCILE_SNOOZE_KEY, localDateStr(until));
+  renderReconcileReminder();
+}
+
+function openReconcileModal(focusAccountId) {
+  document.getElementById('reconcile-list').innerHTML = data.accounts.map(a => {
+    const current = getAccountCurrentBalance(a.id);
+    return `
+      <div class="reconcile-row" data-account-id="${a.id}">
+        <div class="reconcile-info">
+          <label for="reconcile-${a.id}">${getAccountTypeIcon(a.type)} ${escapeHtml(a.name)}</label>
+          <span>App: ${formatCurrency(current)}</span>
+        </div>
+        <div class="reconcile-input">
+          <button type="button" class="btn-secondary" data-reconcile-sign aria-label="Vorzeichen wechseln">±</button>
+          <input type="text" inputmode="decimal" autocomplete="off" id="reconcile-${a.id}" placeholder="${formatAmountCompact(current)}" aria-describedby="reconcile-diff-${a.id}">
+        </div>
+        <span class="reconcile-diff" id="reconcile-diff-${a.id}" aria-live="polite"></span>
+      </div>`;
+  }).join('');
+  updateReconcileDiffs();
+  openModal('reconcile-modal');
+  if (focusAccountId) document.getElementById(`reconcile-${focusAccountId}`).focus();
+}
+
+/* Leeres Feld = Konto stimmt. diff ist NaN bei ungültiger Eingabe. */
+function readReconcileRows() {
+  return [...document.querySelectorAll('#reconcile-list .reconcile-row')].map(row => {
+    const accountId = row.dataset.accountId;
+    const text = row.querySelector('input').value.trim();
+    const diff = text === '' ? 0 : roundCents(parseBankAmount(text) - getAccountCurrentBalance(accountId));
+    return { row, accountId, text, diff };
+  });
+}
+
+function updateReconcileDiffs() {
+  readReconcileRows().forEach(({ row, text, diff }) => {
+    const el = row.querySelector('.reconcile-diff');
+    el.classList.toggle('error', isNaN(diff));
+    el.textContent = text === '' ? '' : isNaN(diff) ? 'Bitte einen Betrag eingeben'
+      : diff === 0 ? '✓ stimmt überein' : `Korrektur: ${diff > 0 ? '+' : '−'} ${formatCurrency(Math.abs(diff))}`;
+  });
+}
+
+function handleReconcileSubmit(ev) {
+  ev.preventDefault();
+  const rows = readReconcileRows();
+  const invalid = rows.find(r => isNaN(r.diff));
+  if (invalid) {
+    invalid.row.querySelector('input').focus();
+    return;
+  }
+  const changes = rows.filter(r => r.diff !== 0);
+  const date = localDateStr();
+  const summary = changes.length === 0 ? 'alles stimmt' : `${changes.length} ${changes.length === 1 ? 'Korrektur' : 'Korrekturen'}`;
+  mutate(`Kontostände abgeglichen (${summary})`, () => {
+    changes.forEach(({ accountId, diff }) => {
+      data.entries.push({
+        id: uid(), type: 'adjustment', direction: diff > 0 ? 'in' : 'out', amount: Math.abs(diff),
+        account: accountId, date, note: 'Kontoabgleich'
+      });
+    });
+    data.lastReconciled = date;
+  });
+  closeModal('reconcile-modal');
+}
+
 function openEntryByType(id, type) {
   if (type === 'transfer') openAccountTransferModal(id);
-  else if (type === 'settlement') openSettlementModal(id);
+  else if (type === 'settlement' || type === 'adjustment') openSettlementModal(id);
   else openEntryModal(id);
 }
 
@@ -821,13 +919,13 @@ function renderEntryRow(e, todayStr) {
   const splitInfo = e.split ? `${e.split.paidBy === 'partner' ? `${PARTNER} zahlte` : 'Total'} ${formatAmountCompact(e.split.total)}, geteilt` : null;
   const metaParts = [accountName, splitInfo, e.note].filter(Boolean).map(escapeHtml);
   const meta = metaParts.join(' · ');
-  const isIncoming = e.type === 'income' || (e.type === 'settlement' && e.direction === 'in');
+  const isIncoming = e.type === 'income' || ((e.type === 'settlement' || e.type === 'adjustment') && e.direction === 'in');
   const sign = isIncoming ? '+' : e.type === 'transfer' ? '⇄' : '−';
   const labelTag = e.label ? `<span class="entry-label-tag">${escapeHtml(e.label)}</span>` : '';
   const recurringBadge = e.recurringId ? `<span class="entry-recurring-badge" title="Wiederkehrende Buchung">↻</span>` : '';
   const isPending = e.date > todayStr;
   const pendingBadge = isPending ? `<span class="entry-pending-badge" title="Noch nicht verbucht">geplant</span>` : '';
-  const icon = e.type === 'expense' ? getCategoryIcon(e.category) : e.type === 'transfer' ? '🔁' : e.type === 'settlement' ? '🤝' : '💰';
+  const icon = e.type === 'expense' ? getCategoryIcon(e.category) : e.type === 'transfer' ? '🔁' : e.type === 'settlement' ? '🤝' : e.type === 'adjustment' ? '⚖️' : '💰';
   const iconEl = `<span class="entry-icon${e.type === 'income' ? ' income' : ''}">${icon || '📦'}</span>`;
   return `
     <div class="entry-row${isPending ? ' entry-row-pending' : ''}" data-id="${e.id}" data-type="${e.type}">
@@ -1496,7 +1594,7 @@ function renderAccountsView() {
           <span class="account-start-balance" data-edit-balance="${a.id}" title="Startguthaben bearbeiten">Start: ${formatCurrency(a.balance)}</span>
         </div>
       </div>
-      <span class="account-balance ${current < 0 ? 'negative' : ''}">${formatCurrency(current)}</span>
+      <button type="button" class="account-balance ${current < 0 ? 'negative' : ''}" data-reconcile-account="${a.id}" title="Mit der Bank abgleichen">${formatCurrency(current)}</button>
       <button type="button" class="icon-btn small" data-delete-account="${a.id}" aria-label="Konto löschen" ${data.accounts.length === 1 ? 'disabled' : ''}>✕</button>
     </div>`;
   }).join('');
@@ -1509,6 +1607,9 @@ function renderAccountsView() {
   });
   container.querySelectorAll('[data-edit-balance]').forEach(el => {
     el.addEventListener('click', () => startInlineBalanceEdit(el, el.dataset.editBalance));
+  });
+  container.querySelectorAll('[data-reconcile-account]').forEach(btn => {
+    btn.addEventListener('click', () => openReconcileModal(btn.dataset.reconcileAccount));
   });
   container.querySelectorAll('[data-delete-account]').forEach(btn => {
     btn.addEventListener('click', () => deleteAccount(btn.dataset.deleteAccount));
@@ -2781,8 +2882,7 @@ function renderReportView() {
 }
 
 /* Summe aller Kontostände unter Berücksichtigung nur der Buchungen bis
-   und mit dem Stichtag - im Gegensatz zu getAccountCurrentBalance(), die
-   unabhängig vom Datum wirklich alle Buchungen zählt. */
+   und mit dem Stichtag (auch in der Zukunft). */
 function getTotalNetWorthUpTo(cutoffDate) {
   return data.accounts.reduce((total, account) => total + getAccountBalanceUpTo(account, cutoffDate), 0);
 }
@@ -3268,6 +3368,7 @@ function render() {
   renderAccountBalancesPanel();
   renderHero(entries);
   renderBackupReminder();
+  renderReconcileReminder();
   renderMonthForecast(entries);
   renderPartnerPanel();
   renderPartnerModal();
@@ -3746,10 +3847,10 @@ function exportEntriesAsCsv() {
     .slice()
     .sort((a, b) => a.date.localeCompare(b.date))
     .map(e => {
-      const typeLabel = e.type === 'income' ? 'Einnahme' : e.type === 'transfer' ? 'Transfer' : e.type === 'settlement' ? 'Ausgleich' : 'Ausgabe';
+      const typeLabel = e.type === 'income' ? 'Einnahme' : e.type === 'transfer' ? 'Transfer' : e.type === 'settlement' ? 'Ausgleich' : e.type === 'adjustment' ? 'Korrektur' : 'Ausgabe';
       const categoryLabel = getEntryCategoryLabel(e);
       const accountLabel = e.account ? getAccountName(e.account) : '';
-      const signedAmount = e.type === 'expense' || (e.type === 'settlement' && e.direction === 'out') ? -e.amount : e.amount;
+      const signedAmount = e.type === 'expense' || ((e.type === 'settlement' || e.type === 'adjustment') && e.direction === 'out') ? -e.amount : e.amount;
       const num = v => v.toFixed(2).replace('.', ',');
       const amountStr = num(signedAmount);
       const splitCols = e.split ? [num(e.split.total), num(e.split.partnerShare), e.split.paidBy === 'me' ? 'mir' : PARTNER] : ['', '', ''];
@@ -3918,7 +4019,7 @@ function buildBankImportItems() {
     const value = Math.round(Math.abs(amount) * 100) / 100;
     const text = (cols.text > -1 ? r[cols.text] || '' : '').replace(/\s+/g, ' ').slice(0, 120);
     const learned = textKeys(text).map(k => index[type][k]).find(Boolean);
-    const duplicate = data.entries.some(e => e.account === accountId && e.date === date && Math.abs(getEntryAccountDelta(e, accountId) - amount) < 0.006);
+    const duplicate = data.entries.some(e => e.type !== 'adjustment' && e.account === accountId && e.date === date && Math.abs(getEntryAccountDelta(e, accountId) - amount) < 0.006);
     items.push({ date, type, amount: value, text, category: learned || fallbackCategory(type), learned: !!learned, duplicate, selected: !duplicate });
   });
   bankImport.items = items;
@@ -4292,6 +4393,19 @@ function init() {
     btn.addEventListener('click', () => setSettlementDirection(btn.dataset.settlementDirection));
   });
   document.getElementById('settlement-form').addEventListener('submit', handleSettlementSubmit);
+
+  document.getElementById('btn-reconcile-now').addEventListener('click', () => openReconcileModal());
+  document.getElementById('btn-reconcile-later').addEventListener('click', snoozeReconcileReminder);
+  document.getElementById('btn-reconcile-accounts').addEventListener('click', () => openReconcileModal());
+  document.getElementById('reconcile-form').addEventListener('submit', handleReconcileSubmit);
+  document.getElementById('reconcile-list').addEventListener('input', updateReconcileDiffs);
+  document.getElementById('reconcile-list').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-reconcile-sign]')) return;
+    const input = e.target.closest('.reconcile-row').querySelector('input');
+    input.value = input.value.startsWith('-') ? input.value.slice(1) : `-${input.value}`;
+    input.focus();
+    updateReconcileDiffs();
+  });
   document.getElementById('btn-delete-settlement').addEventListener('click', deleteCurrentSettlement);
   document.getElementById('entry-category').addEventListener('change', updateEntryBudgetHint);
   document.getElementById('entry-date').addEventListener('change', updateEntryBudgetHint);
