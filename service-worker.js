@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const CACHE_NAME = `budget-app-${CACHE_VERSION}`;
 
 const APP_SHELL = [
@@ -7,10 +7,10 @@ const APP_SHELL = [
   './app.js',
   './style.css',
   './manifest.json',
-  './favicon.png',
-  './apple-touch-icon.png',
-  './icon-192.png',
-  './logo.png'
+  './favicon.png?v=2',
+  './apple-touch-icon.png?v=2',
+  './icon-192.png?v=2',
+  './logo.png?v=2'
 ];
 
 self.addEventListener('install', event => {
