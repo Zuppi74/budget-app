@@ -163,6 +163,7 @@ function normalizeData(d) {
   d.forecast = d.forecast || { positions: [] };
   d.forecast.positions = d.forecast.positions || [];
   d.savingsGoals = d.savingsGoals || [];
+  d.depots.forEach(depot => (depot.holdings || []).forEach(ensureHoldingPrice));
   // Gruppen starten beim Laden/Import immer eingeklappt (nur Ansichtszustand).
   (d.categoryGroups || []).forEach(g => { g.collapsed = true; });
   return ensureAccounts(d);
@@ -1873,10 +1874,24 @@ function isHoldingClosed(holding) {
   return getHoldingSoldQuantity(holding) > 0 && getHoldingTotalQuantity(holding) <= 1e-9;
 }
 
-/* Eine ausverkaufte Position hat keinen aktuellen Wert mehr, auch wenn
-   früher einmal einer erfasst wurde. */
+/* Ältere Positionen kennen nur einen CHF-Totalwert. Daraus wird einmalig der
+   Kurs pro Stück, damit der Wert späteren Stückzahländerungen folgt. */
+function ensureHoldingPrice(holding) {
+  if (holding.currentValue == null || holding.currentPrice != null) return;
+  const qty = getHoldingTotalQuantity(holding);
+  if (!(qty > 1e-9)) return;
+  const { currency, exchangeRate } = getHoldingDefaultCurrency(holding);
+  holding.currentPrice = holding.currentValue / exchangeRate / qty;
+  holding.currentPriceCurrency = currency;
+  holding.currentPriceExchangeRate = exchangeRate;
+}
+
+/* Immer aktuelle Stückzahl × gespeicherter Kurs, damit Käufe, Verkäufe und
+   Korrekturen sofort wirken. Eine ausverkaufte Position hat keinen Wert mehr. */
 function getHoldingCurrentValue(holding) {
-  return isHoldingClosed(holding) ? 0 : (holding.currentValue || 0);
+  if (isHoldingClosed(holding)) return 0;
+  if (holding.currentPrice == null) return holding.currentValue || 0;
+  return holding.currentPrice * getHoldingTotalQuantity(holding) * (holding.currentPriceExchangeRate || 1);
 }
 
 function formatGainWithPct(gain, base) {
