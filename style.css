@@ -789,6 +789,7 @@ body {
 }
 
 #entry-form,
+#settlement-form,
 #transfer-form,
 #purchase-form,
 #sale-form,
@@ -802,6 +803,7 @@ body {
 }
 
 #entry-form label,
+#settlement-form label,
 #transfer-form label,
 #purchase-form label,
 #sale-form label,
@@ -816,6 +818,8 @@ body {
 
 #entry-form input,
 #entry-form select,
+#settlement-form input,
+#settlement-form select,
 #transfer-form input,
 #transfer-form select,
 #purchase-form input,
@@ -883,6 +887,7 @@ body {
 }
 
 .type-btn,
+.settlement-btn,
 .forecast-type-btn {
   flex: 1;
   padding: 9px 0;
@@ -894,6 +899,7 @@ body {
 }
 
 .type-btn.active,
+.settlement-btn.active,
 .forecast-type-btn.active {
   background: var(--accent);
   color: #fff;
@@ -2930,3 +2936,23 @@ body {
   .bar-list-row[data-category-entries]:hover .bar-list-track { background: var(--border); }
   .matrix-table td[data-category-entries]:hover { text-decoration: underline; }
 }
+
+/* ---- Geteilte Ausgaben ---- */
+.entry-account-field { display: flex; flex-direction: column; }
+.entry-account-field.hidden,
+.entry-split-fields.hidden { display: none; }
+.entry-split-fields { margin-top: 8px; padding: 2px 12px 10px; border-radius: 8px; background: var(--bg); }
+.entry-split-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.entry-split-inputs > div { display: flex; flex-direction: column; min-width: 0; }
+.entry-split-hint { margin: 8px 0 0; font-size: 0.82rem; font-weight: 600; }
+.partner-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 0; border: none; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.partner-main strong { font-size: 1.35rem; white-space: nowrap; }
+.partner-main strong.positive { color: var(--income); }
+.partner-text { display: block; font-size: 0.9rem; }
+.partner-sub { font-size: 0.78rem; color: var(--text-muted); }
+.partner-settle { width: 100%; margin-top: 12px; }
+#partner-modal-list .entry-row { cursor: pointer; }
+.partner-settled { margin-top: 12px; }
+.partner-settled summary { padding: 8px 0; font-size: 0.84rem; color: var(--text-muted); cursor: pointer; }
+#entry-form .entry-split-inputs input,
+#entry-form .entry-split-inputs select { width: 100%; min-width: 0; background: var(--surface); }

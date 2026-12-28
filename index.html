@@ -91,6 +91,13 @@
         <div id="month-forecast"></div>
       </section>
 
+      <section id="partner-panel" class="panel hidden">
+        <div class="panel-header">
+          <h2><span class="panel-icon">🤝</span>Geteilte Ausgaben</h2>
+        </div>
+        <div id="partner-summary"></div>
+      </section>
+
       <section class="panel budget-status-panel">
         <div class="panel-header">
           <h2><span class="panel-icon">💰</span>Budget-Status</h2>
@@ -365,6 +372,54 @@
   </div>
 </div>
 
+<div id="partner-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Geteilte Ausgaben</h3>
+      <button class="icon-btn modal-close" data-close="partner-modal" aria-label="Schließen">✕</button>
+    </div>
+    <div id="partner-modal-summary" class="category-entries-summary"></div>
+    <div id="partner-modal-list"></div>
+    <div class="modal-actions">
+      <button type="button" id="btn-partner-settle" class="btn-primary">Zahlung erfassen</button>
+    </div>
+  </div>
+</div>
+
+<div id="settlement-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="settlement-title">Zahlung erfassen</h3>
+      <button class="icon-btn modal-close" data-close="settlement-modal" aria-label="Schließen">✕</button>
+    </div>
+    <form id="settlement-form">
+      <div class="type-toggle">
+        <button type="button" class="settlement-btn" data-settlement-direction="in">Freundin zahlt mir</button>
+        <button type="button" class="settlement-btn" data-settlement-direction="out">Ich zahle Freundin</button>
+      </div>
+
+      <label for="settlement-amount">Betrag (CHF)</label>
+      <input type="number" id="settlement-amount" step="0.01" min="0.01" required>
+
+      <label for="settlement-account">Mein Konto</label>
+      <select id="settlement-account" required></select>
+
+      <label for="settlement-date">Datum</label>
+      <input type="date" id="settlement-date" required>
+
+      <label for="settlement-note">Notiz</label>
+      <input type="text" id="settlement-note" placeholder="Optional">
+
+      <p class="recurring-hint">Zählt nicht als Einnahme oder Ausgabe, sondern gleicht nur den offenen Betrag aus.</p>
+
+      <div class="modal-actions">
+        <button type="button" id="btn-delete-settlement" class="btn-danger hidden">Löschen</button>
+        <button type="submit" class="btn-primary">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div id="entry-modal" class="modal-overlay hidden">
   <div class="modal">
     <div class="modal-header">
@@ -379,15 +434,38 @@
         <button type="button" class="type-btn" data-type="income">Einnahme</button>
       </div>
 
-      <label for="entry-amount">Betrag (CHF)</label>
+      <label for="entry-amount" id="entry-amount-label">Betrag (CHF)</label>
       <input type="number" id="entry-amount" step="0.01" min="0" placeholder="0,00" required>
 
       <label for="entry-category">Kategorie</label>
       <select id="entry-category" required></select>
       <p id="entry-budget-hint" class="entry-budget-hint hidden" aria-live="polite"></p>
 
-      <label for="entry-account">Konto</label>
-      <select id="entry-account" required></select>
+      <label class="checkbox-label" id="entry-split-row" for="entry-split">
+        <input type="checkbox" id="entry-split">
+        Geteilt mit Freundin
+      </label>
+      <div id="entry-split-fields" class="entry-split-fields hidden">
+        <div class="entry-split-inputs">
+          <div>
+            <label for="entry-split-payer">Bezahlt von</label>
+            <select id="entry-split-payer">
+              <option value="me">Mir</option>
+              <option value="partner">Freundin</option>
+            </select>
+          </div>
+          <div>
+            <label for="entry-split-percent">Anteil Freundin (%)</label>
+            <input type="number" id="entry-split-percent" min="0" max="100" step="any" value="50" inputmode="decimal">
+          </div>
+        </div>
+        <p id="entry-split-hint" class="entry-split-hint" aria-live="polite"></p>
+      </div>
+
+      <div id="entry-account-field" class="entry-account-field">
+        <label for="entry-account">Konto</label>
+        <select id="entry-account" required></select>
+      </div>
 
       <label for="entry-date">Datum</label>
       <input type="date" id="entry-date" required>

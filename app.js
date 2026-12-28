@@ -287,6 +287,7 @@ function getEntryCategoryLabel(entry) {
   if (entry.type === 'transfer') {
     return `${getAccountName(entry.fromAccount)} → ${getAccountName(entry.toAccount)}`;
   }
+  if (entry.type === 'settlement') return `Zahlung ${entry.direction === 'in' ? 'von' : 'an'} ${PARTNER}`;
   return entry.type === 'expense' ? getCategoryName(entry.category) : entry.category;
 }
 
@@ -302,16 +303,181 @@ function getAccountName(accountId) {
 function getAccountCurrentBalance(accountId) {
   const account = findAccount(accountId);
   if (!account) return 0;
-  const delta = data.entries.reduce((s, e) => {
-    if (e.type === 'transfer') {
-      if (e.fromAccount === accountId) return s - e.amount;
-      if (e.toAccount === accountId) return s + e.amount;
-      return s;
-    }
-    if (e.account !== accountId) return s;
-    return s + (e.type === 'income' ? e.amount : -e.amount);
-  }, 0);
-  return account.balance + delta;
+  return account.balance + data.entries.reduce((s, e) => s + getEntryAccountDelta(e, accountId), 0);
+}
+
+/* ---------- Geteilte Ausgaben ----------
+   Bei einer geteilten Ausgabe ist entry.amount nur der eigene Anteil, damit
+   Budget und Auswertung ohne Sonderfall stimmen. Der Rest steht in
+   entry.split = { total, partnerShare, percent, paidBy: 'me' | 'partner' }.
+   Zahlungen zum Ausgleich sind Einträge mit type 'settlement' und
+   direction 'in' (Freundin zahlt mir) oder 'out'; sie zählen weder als
+   Einnahme noch als Ausgabe. */
+const PARTNER = 'Freundin';
+
+function roundCents(value) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function buildSplit(total, percent, paidBy) {
+  return { total, percent, paidBy, partnerShare: roundCents(total * percent / 100) };
+}
+
+/* Um wie viel eine Buchung den Stand eines Kontos wirklich verändert. */
+function getEntryAccountDelta(e, accountId) {
+  if (e.type === 'transfer') {
+    if (e.fromAccount === accountId) return -e.amount;
+    if (e.toAccount === accountId) return e.amount;
+    return 0;
+  }
+  if (e.account !== accountId) return 0;
+  if (e.type === 'income') return e.amount;
+  if (e.type === 'settlement') return e.direction === 'in' ? e.amount : -e.amount;
+  if (e.split) return e.split.paidBy === 'me' ? -e.split.total : 0;
+  return -e.amount;
+}
+
+/* Wirkung auf den offenen Betrag: positiv = Freundin schuldet mir. */
+function getPartnerDelta(e) {
+  if (e.type === 'settlement') return e.direction === 'in' ? -e.amount : e.amount;
+  if (e.type !== 'expense' || !e.split) return 0;
+  return e.split.paidBy === 'me' ? e.split.partnerShare : -e.amount;
+}
+
+function localDateStr(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/* Nur Buchungen bis heute, geplante sind noch nicht geschuldet. "open" sind
+   alle seit dem letzten Mal, als der offene Betrag null war. */
+function getPartnerLedger() {
+  const todayStr = localDateStr();
+  const items = data.entries
+    .filter(e => (e.type === 'settlement' || (e.type === 'expense' && e.split)) && e.date <= todayStr)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.type === 'settlement') - (b.type === 'settlement'));
+  let balance = 0;
+  let settledCount = 0;
+  items.forEach((e, i) => {
+    balance = roundCents(balance + getPartnerDelta(e));
+    if (Math.abs(balance) < 0.005) settledCount = i + 1;
+  });
+  return { balance, settled: items.slice(0, settledCount).reverse(), open: items.slice(settledCount).reverse() };
+}
+
+function getPartnerBalanceText(balance) {
+  if (Math.abs(balance) < 0.005) return 'Alles ausgeglichen';
+  return balance > 0 ? `${PARTNER} schuldet dir` : `Du schuldest ${PARTNER}`;
+}
+
+function renderPartnerPanel() {
+  const used = data.entries.some(e => e.type === 'settlement' || e.split);
+  document.getElementById('partner-panel').classList.toggle('hidden', !used);
+  if (!used) return;
+  const { balance, open } = getPartnerLedger();
+  const settled = Math.abs(balance) < 0.005;
+  document.getElementById('partner-summary').innerHTML = `
+    <button type="button" class="partner-main" data-open-partner>
+      <span>
+        <span class="partner-text">${getPartnerBalanceText(balance)}</span>
+        <span class="partner-sub">${settled ? 'Verlauf ansehen' : `${open.length} ${open.length === 1 ? 'Buchung' : 'Buchungen'} offen`} ›</span>
+      </span>
+      <strong class="${balance > 0.005 ? 'positive' : ''}">${formatCurrency(Math.abs(balance))}</strong>
+    </button>
+    ${settled ? '' : '<button type="button" class="btn-secondary partner-settle" data-open-settlement>Zahlung erfassen</button>'}`;
+}
+
+function renderPartnerModal() {
+  const { balance, open, settled } = getPartnerLedger();
+  const row = (e) => {
+    const delta = getPartnerDelta(e);
+    const title = e.type === 'settlement' ? getEntryCategoryLabel(e) : getCategoryDisplayName(e.category);
+    const meta = e.type === 'settlement'
+      ? [getAccountName(e.account), e.note]
+      : [`${e.split.paidBy === 'me' ? 'Du hast' : `${PARTNER} hat`} ${formatAmountCompact(e.split.total)} bezahlt`, e.note];
+    return `
+      <div class="entry-row" data-id="${e.id}" data-type="${e.type}">
+        <div class="entry-main">
+          <span class="entry-category-row">
+            <span class="entry-date">${dateFmt.format(new Date(e.date + 'T00:00:00'))} ·</span>
+            <span class="entry-category">${escapeHtml(title)}</span>
+          </span>
+          <span class="entry-meta">${meta.filter(Boolean).map(escapeHtml).join(' · ')}</span>
+        </div>
+        <span class="entry-amount">${delta < 0 ? '−' : '+'} ${formatAmountCompact(Math.abs(delta))}</span>
+      </div>`;
+  };
+  document.getElementById('partner-modal-summary').innerHTML =
+    `<span>${getPartnerBalanceText(balance)}</span><strong>${formatCurrency(Math.abs(balance))}</strong>`;
+  document.getElementById('partner-modal-list').innerHTML = `
+    ${open.map(row).join('') || '<p class="empty-hint">Keine offenen Buchungen.</p>'}
+    ${settled.length ? `<details class="partner-settled"><summary>Bereits ausgeglichen (${settled.length})</summary>${settled.map(row).join('')}</details>` : ''}`;
+}
+
+function setSettlementDirection(direction) {
+  document.getElementById('settlement-form').dataset.direction = direction;
+  document.querySelectorAll('[data-settlement-direction]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.settlementDirection === direction);
+  });
+}
+
+function openSettlementModal(entryId) {
+  const form = document.getElementById('settlement-form');
+  const entry = entryId ? data.entries.find(e => e.id === entryId) : null;
+  if (entryId && !entry) return;
+  form.reset();
+  form.dataset.entryId = entryId || '';
+  populateAccountSelect('settlement-account');
+  document.getElementById('settlement-title').textContent = entry ? 'Zahlung bearbeiten' : 'Zahlung erfassen';
+  document.getElementById('btn-delete-settlement').classList.toggle('hidden', !entry);
+  if (entry) {
+    setSettlementDirection(entry.direction);
+    document.getElementById('settlement-amount').value = entry.amount;
+    document.getElementById('settlement-account').value = entry.account;
+    document.getElementById('settlement-date').value = entry.date;
+    document.getElementById('settlement-note').value = entry.note || '';
+  } else {
+    const { balance } = getPartnerLedger();
+    setSettlementDirection(balance < 0 ? 'out' : 'in');
+    document.getElementById('settlement-amount').value = Math.abs(balance) < 0.005 ? '' : Math.abs(balance).toFixed(2);
+    document.getElementById('settlement-date').value = localDateStr();
+  }
+  openModal('settlement-modal');
+}
+
+function handleSettlementSubmit(ev) {
+  ev.preventDefault();
+  const form = document.getElementById('settlement-form');
+  const values = {
+    direction: form.dataset.direction,
+    amount: roundCents(parseFloat(document.getElementById('settlement-amount').value)),
+    account: document.getElementById('settlement-account').value,
+    date: document.getElementById('settlement-date').value,
+    note: document.getElementById('settlement-note').value.trim()
+  };
+  if (!values.amount || values.amount <= 0 || !values.account || !values.date) return;
+  const id = form.dataset.entryId;
+  const label = getEntryCategoryLabel({ type: 'settlement', ...values });
+  mutate(`${label} ${id ? 'bearbeitet' : 'erfasst'} (${formatCurrency(values.amount)})`, () => {
+    if (id) Object.assign(data.entries.find(e => e.id === id), values);
+    else data.entries.push({ id: uid(), type: 'settlement', ...values });
+  });
+  closeModal('settlement-modal');
+}
+
+function deleteCurrentSettlement() {
+  const id = document.getElementById('settlement-form').dataset.entryId;
+  const entry = data.entries.find(e => e.id === id);
+  if (!entry) return;
+  mutate(`${getEntryCategoryLabel(entry)} gelöscht (${formatCurrency(entry.amount)})`, () => {
+    data.entries = data.entries.filter(e => e.id !== id);
+  });
+  closeModal('settlement-modal');
+}
+
+function openEntryByType(id, type) {
+  if (type === 'transfer') openAccountTransferModal(id);
+  else if (type === 'settlement') openSettlementModal(id);
+  else openEntryModal(id);
 }
 
 function monthKey(year, month) {
@@ -395,7 +561,8 @@ function generateRecurringEntriesForMonth(year, month) {
     const date = `${key}-${String(day).padStart(2, '0')}`;
     data.entries.push({
       id: uid(), type: r.type, amount: r.amount, category: r.category, account: r.account,
-      label: r.label, note: r.note, date, recurringId: r.id
+      label: r.label, note: r.note, date, recurringId: r.id,
+      ...(r.split ? { split: { ...r.split } } : {})
     });
     changed = true;
   });
@@ -441,7 +608,7 @@ function entryMatchesSearchText(e, query) {
   const accountNames = e.type === 'transfer'
     ? `${getAccountName(e.fromAccount)} ${getAccountName(e.toAccount)}`
     : (e.account ? getAccountName(e.account) : '');
-  const haystack = [e.note, e.label, getEntryCategoryLabel(e), accountNames]
+  const haystack = [e.note, e.label, getEntryCategoryLabel(e), accountNames, e.split ? `geteilt ${PARTNER}` : '']
     .filter(Boolean).join(' ').toLowerCase();
   return haystack.includes(query);
 }
@@ -606,8 +773,7 @@ function renderEntries(entries) {
 
   container.querySelectorAll('.entry-row').forEach(row => {
     row.addEventListener('click', () => {
-      if (row.dataset.type === 'transfer') openAccountTransferModal(row.dataset.id);
-      else openEntryModal(row.dataset.id);
+      openEntryByType(row.dataset.id, row.dataset.type);
     });
   });
 }
@@ -652,14 +818,16 @@ function renderEntryRow(e, todayStr) {
   const d = new Date(e.date + 'T00:00:00');
   const dateStr = dateFmt.format(d);
   const accountName = e.account ? getAccountName(e.account) : null;
-  const metaParts = [accountName, e.note].filter(Boolean).map(escapeHtml);
+  const splitInfo = e.split ? `${e.split.paidBy === 'partner' ? `${PARTNER} zahlte` : 'Total'} ${formatAmountCompact(e.split.total)}, geteilt` : null;
+  const metaParts = [accountName, splitInfo, e.note].filter(Boolean).map(escapeHtml);
   const meta = metaParts.join(' · ');
-  const sign = e.type === 'income' ? '+' : e.type === 'transfer' ? '⇄' : '−';
+  const isIncoming = e.type === 'income' || (e.type === 'settlement' && e.direction === 'in');
+  const sign = isIncoming ? '+' : e.type === 'transfer' ? '⇄' : '−';
   const labelTag = e.label ? `<span class="entry-label-tag">${escapeHtml(e.label)}</span>` : '';
   const recurringBadge = e.recurringId ? `<span class="entry-recurring-badge" title="Wiederkehrende Buchung">↻</span>` : '';
   const isPending = e.date > todayStr;
   const pendingBadge = isPending ? `<span class="entry-pending-badge" title="Noch nicht verbucht">geplant</span>` : '';
-  const icon = e.type === 'expense' ? getCategoryIcon(e.category) : e.type === 'transfer' ? '🔁' : '💰';
+  const icon = e.type === 'expense' ? getCategoryIcon(e.category) : e.type === 'transfer' ? '🔁' : e.type === 'settlement' ? '🤝' : '💰';
   const iconEl = `<span class="entry-icon${e.type === 'income' ? ' income' : ''}">${icon || '📦'}</span>`;
   return `
     <div class="entry-row${isPending ? ' entry-row-pending' : ''}" data-id="${e.id}" data-type="${e.type}">
@@ -762,16 +930,7 @@ function renderHero(entries) {
 }
 
 function getAccountBalanceUpTo(account, cutoffDate) {
-  return data.entries.reduce((s, e) => {
-    if (e.date > cutoffDate) return s;
-    if (e.type === 'transfer') {
-      if (e.fromAccount === account.id) return s - e.amount;
-      if (e.toAccount === account.id) return s + e.amount;
-      return s;
-    }
-    if (e.account !== account.id) return s;
-    return s + (e.type === 'income' ? e.amount : -e.amount);
-  }, account.balance);
+  return data.entries.reduce((s, e) => (e.date > cutoffDate ? s : s + getEntryAccountDelta(e, account.id)), account.balance);
 }
 
 /* Heutiger Stand plus alles, was bis Monatsende noch geplant ist. Nur für den
@@ -789,9 +948,11 @@ function renderMonthForecast(entries) {
   const endLabel = `${lastDay}.${String(state.month + 1).padStart(2, '0')}.`;
 
   const planned = entries.filter(e => e.date > todayStr);
-  const sumOf = type => planned.filter(e => e.type === type).reduce((s, e) => s + e.amount, 0);
+  // Bei geteilten Ausgaben zählt hier, was wirklich vom Konto abgeht.
+  const sumOf = type => planned.filter(e => e.type === type).reduce((s, e) => s + getEntryAccountDelta(e, e.account), 0);
   const plannedIncome = sumOf('income');
-  const plannedExpense = sumOf('expense');
+  const plannedExpense = -sumOf('expense');
+  const plannedSettlement = sumOf('settlement');
   const accounts = data.accounts.map(a => ({
     name: a.name,
     today: getAccountBalanceUpTo(a, todayStr),
@@ -819,6 +980,7 @@ function renderMonthForecast(entries) {
     ${row('Stand heute, alle Konten', formatCurrency(today))}
     ${plannedIncome > 0 ? row('Noch geplante Einnahmen', `+ ${formatCurrency(plannedIncome)}`, 'forecast-plus') : ''}
     ${plannedExpense > 0 ? row('Noch geplante Ausgaben', `− ${formatCurrency(plannedExpense)}`) : ''}
+    ${Math.abs(plannedSettlement) > 0.005 ? row(`Geplante Zahlungen ${PARTNER}`, `${plannedSettlement > 0 ? '+' : '−'} ${formatCurrency(Math.abs(plannedSettlement))}`) : ''}
     ${planned.length === 0 ? '<p class="forecast-note">Bis Monatsende sind keine weiteren Buchungen geplant.</p>' : ''}
     ${openBudget > 0.005 ? `<p class="forecast-note">Brauchst du auch dein restliches Budget von ${formatCurrency(openBudget)} auf, bleiben <strong class="forecast-worst${cls(end - openBudget)}">${formatCurrency(end - openBudget)}</strong>.</p>` : ''}
     ${accounts.length > 1 && changed.length ? `<div class="forecast-accounts">${changed.map(a =>
@@ -2622,19 +2784,7 @@ function renderReportView() {
    und mit dem Stichtag - im Gegensatz zu getAccountCurrentBalance(), die
    unabhängig vom Datum wirklich alle Buchungen zählt. */
 function getTotalNetWorthUpTo(cutoffDate) {
-  return data.accounts.reduce((total, account) => {
-    const delta = data.entries.reduce((s, e) => {
-      if (e.date > cutoffDate) return s;
-      if (e.type === 'transfer') {
-        if (e.fromAccount === account.id) return s - e.amount;
-        if (e.toAccount === account.id) return s + e.amount;
-        return s;
-      }
-      if (e.account !== account.id) return s;
-      return s + (e.type === 'income' ? e.amount : -e.amount);
-    }, 0);
-    return total + account.balance + delta;
-  }, 0);
+  return data.accounts.reduce((total, account) => total + getAccountBalanceUpTo(account, cutoffDate), 0);
 }
 
 function getNetWorthTrendForYear(year) {
@@ -3119,6 +3269,8 @@ function render() {
   renderHero(entries);
   renderBackupReminder();
   renderMonthForecast(entries);
+  renderPartnerPanel();
+  renderPartnerModal();
   renderBudgetStatusPanel(entries);
   renderChart(entries);
   if (state.view === 'budget') renderBudgetView();
@@ -3182,6 +3334,33 @@ function populateLabelOptions() {
   datalist.innerHTML = getAllLabels().map(l => `<option value="${escapeHtml(l)}">`).join('');
 }
 
+/* Liest den Schalter "Geteilt" aus; null = normale Ausgabe oder Einnahme. */
+function readEntrySplit() {
+  if (state.currentType !== 'expense' || !document.getElementById('entry-split').checked) return null;
+  const total = parseFloat(document.getElementById('entry-amount').value) || 0;
+  const rawPercent = parseFloat(document.getElementById('entry-split-percent').value);
+  const percent = Math.min(Math.max(isNaN(rawPercent) ? 50 : rawPercent, 0), 100);
+  return buildSplit(total, percent, document.getElementById('entry-split-payer').value);
+}
+
+function updateEntrySplitUi() {
+  const split = readEntrySplit();
+  const partnerPaid = !!split && split.paidBy === 'partner';
+  const account = document.getElementById('entry-account');
+  document.getElementById('entry-split-row').classList.toggle('hidden', state.currentType !== 'expense');
+  document.getElementById('entry-split-fields').classList.toggle('hidden', !split);
+  document.getElementById('entry-amount-label').textContent = split ? 'Gesamtbetrag (CHF)' : 'Betrag (CHF)';
+  // Hat die Freundin bezahlt, ist kein eigenes Konto betroffen.
+  document.getElementById('entry-account-field').classList.toggle('hidden', partnerPaid);
+  account.disabled = partnerPaid;
+  if (!partnerPaid && !account.value && data.accounts.length) account.value = data.accounts[0].id;
+  if (split) {
+    document.getElementById('entry-split-hint').textContent =
+      `Dein Anteil ${formatCurrency(roundCents(split.total - split.partnerShare))} · ${PARTNER} ${formatCurrency(split.partnerShare)}`;
+  }
+  updateEntryBudgetHint();
+}
+
 /* Zeigt beim Erfassen einer Ausgabe live, wie viel Budget der Kategorie im
    Monat des Buchungsdatums nach dieser Ausgabe noch übrig ist. */
 function updateEntryBudgetHint() {
@@ -3201,7 +3380,8 @@ function updateEntryBudgetHint() {
   const spent = data.entries
     .filter(e => e.type === 'expense' && e.category === categoryId && e.id !== editId && e.date.slice(0, 7) === key)
     .reduce((s, e) => s + e.amount, 0);
-  const amount = parseFloat(document.getElementById('entry-amount').value) || 0;
+  const split = readEntrySplit();
+  const amount = split ? split.total - split.partnerShare : parseFloat(document.getElementById('entry-amount').value) || 0;
   const after = spent + amount;
   const remaining = available - after;
   const pct = Math.round((after / available) * 100);
@@ -3226,7 +3406,7 @@ function setEntryType(type) {
     btn.classList.toggle('active', btn.dataset.type === type);
   });
   populateCategorySelect(type);
-  updateEntryBudgetHint();
+  updateEntrySplitUi();
 }
 
 function openEntryModal(entryId) {
@@ -3246,7 +3426,12 @@ function openEntryModal(entryId) {
     document.getElementById('entry-modal-title').textContent = 'Eintrag bearbeiten';
     document.getElementById('entry-id').value = entry.id;
     setEntryType(entry.type);
-    document.getElementById('entry-amount').value = entry.amount;
+    document.getElementById('entry-amount').value = entry.split ? entry.split.total : entry.amount;
+    document.getElementById('entry-split').checked = !!entry.split;
+    if (entry.split) {
+      document.getElementById('entry-split-percent').value = entry.split.percent;
+      document.getElementById('entry-split-payer').value = entry.split.paidBy;
+    }
     document.getElementById('entry-category').value = entry.category;
     document.getElementById('entry-account').value = entry.account || '';
     document.getElementById('entry-date').value = entry.date;
@@ -3266,44 +3451,51 @@ function openEntryModal(entryId) {
     recurringHint.classList.add('hidden');
   }
 
-  updateEntryBudgetHint();
+  updateEntrySplitUi();
   openModal('entry-modal');
 }
 
 function handleEntryFormSubmit(e) {
   e.preventDefault();
   const id = document.getElementById('entry-id').value;
-  const amount = parseFloat(document.getElementById('entry-amount').value);
+  const total = parseFloat(document.getElementById('entry-amount').value);
+  const split = readEntrySplit();
+  const amount = split ? roundCents(total - split.partnerShare) : total;
+  const partnerPaid = !!split && split.paidBy === 'partner';
   const category = document.getElementById('entry-category').value;
-  const account = document.getElementById('entry-account').value;
+  const account = partnerPaid ? '' : document.getElementById('entry-account').value;
   const date = document.getElementById('entry-date').value;
   const label = document.getElementById('entry-label').value.trim();
   const note = document.getElementById('entry-note').value.trim();
 
-  if (!amount || amount <= 0 || !category || !account || !date) return;
+  if (!total || total <= 0 || !category || (!account && !partnerPaid) || !date) return;
 
   const typeLabel = state.currentType === 'income' ? 'Einnahme' : 'Ausgabe';
   const catLabel = state.currentType === 'expense' ? getCategoryName(category) : category;
   const isRecurring = !id && document.getElementById('entry-recurring').checked;
+  const amountText = split ? `${formatCurrency(total)}, geteilt` : formatCurrency(total);
+  const splitField = split ? { split } : {};
 
   if (id) {
-    mutate(`${typeLabel} "${catLabel}" bearbeitet (${formatCurrency(amount)})`, () => {
+    mutate(`${typeLabel} "${catLabel}" bearbeitet (${amountText})`, () => {
       const entry = data.entries.find(x => x.id === id);
-      Object.assign(entry, { type: state.currentType, amount, category, account, date, label, note });
+      delete entry.split;
+      Object.assign(entry, { type: state.currentType, amount, category, account, date, label, note, ...splitField });
     });
   } else if (isRecurring) {
-    mutate(`Wiederkehrende ${typeLabel} "${catLabel}" angelegt (${formatCurrency(amount)}, monatlich)`, () => {
+    mutate(`Wiederkehrende ${typeLabel} "${catLabel}" angelegt (${amountText}, monatlich)`, () => {
       const recurringId = uid();
       const day = new Date(date + 'T00:00:00').getDate();
       data.recurring.push({
         id: recurringId, type: state.currentType, amount, category, account, label, note,
-        dayOfMonth: day, startMonth: date.slice(0, 7), active: true
+        dayOfMonth: day, startMonth: date.slice(0, 7), active: true,
+        ...(split ? { split: { ...split } } : {})
       });
-      data.entries.push({ id: uid(), type: state.currentType, amount, category, account, date, label, note, recurringId });
+      data.entries.push({ id: uid(), type: state.currentType, amount, category, account, date, label, note, recurringId, ...splitField });
     });
   } else {
-    mutate(`${typeLabel} "${catLabel}" hinzugefügt (${formatCurrency(amount)})`, () => {
-      data.entries.push({ id: uid(), type: state.currentType, amount, category, account, date, label, note });
+    mutate(`${typeLabel} "${catLabel}" hinzugefügt (${amountText})`, () => {
+      data.entries.push({ id: uid(), type: state.currentType, amount, category, account, date, label, note, ...splitField });
     });
   }
 
@@ -3372,6 +3564,12 @@ function getRecurringLabel(r) {
   return catLabel;
 }
 
+function getRecurringAccountLabel(r) {
+  if (!r.split) return getAccountName(r.account);
+  const payer = r.split.paidBy === 'me' ? getAccountName(r.account) : `${PARTNER} bezahlt`;
+  return `${payer} · geteilt, total ${formatAmountCompact(r.split.total)}`;
+}
+
 function renderRecurringList() {
   const container = document.getElementById('recurring-list');
   const items = data.recurring || [];
@@ -3382,7 +3580,7 @@ function renderRecurringList() {
 
   container.innerHTML = items.map(r => {
     const sign = r.type === 'income' ? '+' : '−';
-    const accountName = getAccountName(r.account);
+    const accountName = getRecurringAccountLabel(r);
     return `
       <div class="recurring-item ${r.active ? '' : 'paused'}" data-id="${r.id}">
         <div class="recurring-info">
@@ -3417,7 +3615,7 @@ function toggleRecurringActive(id) {
 function openEndRecurringModal(id) {
   const r = data.recurring.find(x => x.id === id);
   if (!r) return;
-  const accountName = getAccountName(r.account);
+  const accountName = getRecurringAccountLabel(r);
   document.getElementById('end-recurring-form').dataset.recurringId = id;
   document.getElementById('end-recurring-info').textContent =
     `${getRecurringLabel(r)} · Jeden ${r.dayOfMonth}. · ${accountName}`;
@@ -3542,18 +3740,20 @@ function csvEscape(value) {
 }
 
 function exportEntriesAsCsv() {
-  const header = ['Datum', 'Typ', 'Kategorie', 'Konto', 'Label', 'Notiz', 'Betrag (CHF)'];
+  const header = ['Datum', 'Typ', 'Kategorie', 'Konto', 'Label', 'Notiz', 'Betrag (CHF)', 'Gesamtbetrag (CHF)', `Anteil ${PARTNER} (CHF)`, 'Bezahlt von'];
 
   const rows = data.entries
     .slice()
     .sort((a, b) => a.date.localeCompare(b.date))
     .map(e => {
-      const typeLabel = e.type === 'income' ? 'Einnahme' : e.type === 'transfer' ? 'Transfer' : 'Ausgabe';
+      const typeLabel = e.type === 'income' ? 'Einnahme' : e.type === 'transfer' ? 'Transfer' : e.type === 'settlement' ? 'Ausgleich' : 'Ausgabe';
       const categoryLabel = getEntryCategoryLabel(e);
       const accountLabel = e.account ? getAccountName(e.account) : '';
-      const signedAmount = e.type === 'expense' ? -e.amount : e.amount;
-      const amountStr = signedAmount.toFixed(2).replace('.', ',');
-      return [e.date, typeLabel, categoryLabel, accountLabel, e.label || '', e.note || '', amountStr];
+      const signedAmount = e.type === 'expense' || (e.type === 'settlement' && e.direction === 'out') ? -e.amount : e.amount;
+      const num = v => v.toFixed(2).replace('.', ',');
+      const amountStr = num(signedAmount);
+      const splitCols = e.split ? [num(e.split.total), num(e.split.partnerShare), e.split.paidBy === 'me' ? 'mir' : PARTNER] : ['', '', ''];
+      return [e.date, typeLabel, categoryLabel, accountLabel, e.label || '', e.note || '', amountStr, ...splitCols];
     });
 
   const csvLines = [header, ...rows].map(row => row.map(csvEscape).join(';'));
@@ -3718,7 +3918,7 @@ function buildBankImportItems() {
     const value = Math.round(Math.abs(amount) * 100) / 100;
     const text = (cols.text > -1 ? r[cols.text] || '' : '').replace(/\s+/g, ' ').slice(0, 120);
     const learned = textKeys(text).map(k => index[type][k]).find(Boolean);
-    const duplicate = data.entries.some(e => e.account === accountId && e.type === type && e.date === date && Math.abs(e.amount - value) < 0.005);
+    const duplicate = data.entries.some(e => e.account === accountId && e.date === date && Math.abs(getEntryAccountDelta(e, accountId) - amount) < 0.006);
     items.push({ date, type, amount: value, text, category: learned || fallbackCategory(type), learned: !!learned, duplicate, selected: !duplicate });
   });
   bankImport.items = items;
@@ -4075,7 +4275,24 @@ function init() {
   });
 
   document.getElementById('entry-form').addEventListener('submit', handleEntryFormSubmit);
-  document.getElementById('entry-amount').addEventListener('input', updateEntryBudgetHint);
+  document.getElementById('entry-amount').addEventListener('input', updateEntrySplitUi);
+  ['entry-split', 'entry-split-payer'].forEach(id => document.getElementById(id).addEventListener('change', updateEntrySplitUi));
+  document.getElementById('entry-split-percent').addEventListener('input', updateEntrySplitUi);
+
+  document.getElementById('partner-summary').addEventListener('click', (e) => {
+    if (e.target.closest('[data-open-settlement]')) openSettlementModal(null);
+    else if (e.target.closest('[data-open-partner]')) openModal('partner-modal');
+  });
+  document.getElementById('btn-partner-settle').addEventListener('click', () => openSettlementModal(null));
+  document.getElementById('partner-modal-list').addEventListener('click', (e) => {
+    const row = e.target.closest('.entry-row');
+    if (row) openEntryByType(row.dataset.id, row.dataset.type);
+  });
+  document.querySelectorAll('[data-settlement-direction]').forEach(btn => {
+    btn.addEventListener('click', () => setSettlementDirection(btn.dataset.settlementDirection));
+  });
+  document.getElementById('settlement-form').addEventListener('submit', handleSettlementSubmit);
+  document.getElementById('btn-delete-settlement').addEventListener('click', deleteCurrentSettlement);
   document.getElementById('entry-category').addEventListener('change', updateEntryBudgetHint);
   document.getElementById('entry-date').addEventListener('change', updateEntryBudgetHint);
   document.getElementById('btn-delete-entry').addEventListener('click', deleteCurrentEntry);
