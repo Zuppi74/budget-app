@@ -613,6 +613,7 @@ function getCategoryRemainingForMonth(categoryId, year, month) {
 function getRolloverForMonth(categoryId, year, month, depth) {
   depth = depth || 0;
   if (depth > 60) return 0;
+  if (isBudgetReset(monthKey(year, month))) return 0;
   const prevDate = new Date(year, month - 1, 1);
   const prevYear = prevDate.getFullYear();
   const prevMonth = prevDate.getMonth();
@@ -624,6 +625,49 @@ function getRolloverForMonth(categoryId, year, month, depth) {
   const prevAvailable = prevAssigned + prevRollover;
   const prevSpent = getSpentForCategoryInMonth(categoryId, prevYear, prevMonth);
   return Math.max(prevAvailable - prevSpent, 0);
+}
+
+/* ---------- Budget auf 0 stellen ----------
+   data.budgetResets enthält die Monate ("2027-01"), in die kein Übertrag aus
+   dem Vormonat mitgenommen wird. Frühere Monate bleiben unverändert. */
+function isBudgetReset(key) {
+  return (data.budgetResets || []).includes(key);
+}
+
+function getCurrentMonthLabel() {
+  return monthFmt.format(new Date(state.year, state.month, 1));
+}
+
+function openBudgetResetModal() {
+  const rollover = getAllCategoriesFlat().reduce((s, c) => s + getRolloverForMonth(c.id, state.year, state.month), 0);
+  document.getElementById('budget-reset-form').reset();
+  document.getElementById('budget-reset-title').textContent = `Ab ${getCurrentMonthLabel()} auf 0 stellen`;
+  document.getElementById('budget-reset-info').textContent =
+    `Jetzt: ${formatCurrency(getTotalBudgetForCurrentMonth())} budgetiert, ${formatCurrency(rollover)} aus dem Vormonat übertragen.`;
+  openModal('budget-reset-modal');
+}
+
+function handleBudgetResetSubmit(e) {
+  e.preventDefault();
+  const key = monthKey(state.year, state.month);
+  const all = document.querySelector('input[name="budget-reset-mode"]:checked').value === 'all';
+  mutate(`${all ? 'Budget und Übertrag' : 'Übertrag'} ab ${getCurrentMonthLabel()} auf 0 gestellt`, () => {
+    data.budgetResets = [...new Set([...(data.budgetResets || []), key])];
+    if (!all) return;
+    // Auch spätere Monate leeren, die beim Blättern schon aus dem alten Budget
+    // kopiert wurden. Ein leeres Objekt (nicht löschen) verhindert, dass der
+    // Vormonat erneut übernommen wird.
+    data.budgets[key] = {};
+    Object.keys(data.budgets).filter(k => k > key).forEach(k => { data.budgets[k] = {}; });
+  });
+  closeModal('budget-reset-modal');
+}
+
+function restoreBudgetRollover() {
+  const key = monthKey(state.year, state.month);
+  mutate(`Übertrag in ${getCurrentMonthLabel()} wieder übernommen`, () => {
+    data.budgetResets = (data.budgetResets || []).filter(k => k !== key);
+  });
 }
 
 function getAvailableBudget(categoryId, year, month) {
@@ -1201,6 +1245,8 @@ function renderBudgetView() {
   remainingEl.classList.toggle('negative', remainingToAssign < 0);
   document.getElementById('budget-remaining-to-assign-hint').textContent =
     `Basis: Einnahmen ${monthOnlyFmt.format(prevDate).replace(/^./, c => c.toUpperCase())} (${formatCurrency(prevIncome)})`;
+
+  document.getElementById('budget-reset-note').classList.toggle('hidden', !isBudgetReset(monthKey(state.year, state.month)));
 
   container.innerHTML = data.categoryGroups.map(group => renderGroupHtml(group, entries)).join('');
 
@@ -4408,6 +4454,10 @@ function init() {
     btn.addEventListener('click', () => setSettlementDirection(btn.dataset.settlementDirection));
   });
   document.getElementById('settlement-form').addEventListener('submit', handleSettlementSubmit);
+
+  document.getElementById('btn-budget-reset').addEventListener('click', openBudgetResetModal);
+  document.getElementById('budget-reset-form').addEventListener('submit', handleBudgetResetSubmit);
+  document.getElementById('btn-budget-rollover-restore').addEventListener('click', restoreBudgetRollover);
 
   document.getElementById('btn-reconcile-now').addEventListener('click', () => openReconcileModal());
   document.getElementById('btn-reconcile-later').addEventListener('click', snoozeReconcileReminder);

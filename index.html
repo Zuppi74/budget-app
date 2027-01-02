@@ -183,6 +183,10 @@
         <span id="budget-remaining-to-assign-hint" class="budget-summary-hint"></span>
       </div>
     </div>
+    <div class="budget-reset-bar">
+      <span id="budget-reset-note" class="hidden">Übertrag aus dem Vormonat auf 0 gestellt. <button type="button" id="btn-budget-rollover-restore" class="link-btn">Wieder übernehmen</button></span>
+      <button type="button" id="btn-budget-reset" class="btn-secondary">Budget auf 0 stellen</button>
+    </div>
     <div id="budget-groups"></div>
     <div class="budget-add-group">
       <input type="text" id="new-group-name" placeholder="Neue Kategorie-Gruppe">
@@ -427,6 +431,30 @@
       <div class="modal-actions">
         <button type="button" id="btn-delete-settlement" class="btn-danger hidden">Löschen</button>
         <button type="submit" class="btn-primary">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="budget-reset-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="budget-reset-title"></h3>
+      <button class="icon-btn modal-close" data-close="budget-reset-modal" aria-label="Schließen">✕</button>
+    </div>
+    <form id="budget-reset-form">
+      <p id="budget-reset-info" class="reconcile-intro"></p>
+      <label class="budget-reset-option">
+        <input type="radio" name="budget-reset-mode" value="all" checked>
+        <span><strong>Alles auf 0</strong>Budgets aller Kategorien und der Übertrag. Gilt auch für spätere Monate, du planst neu.</span>
+      </label>
+      <label class="budget-reset-option">
+        <input type="radio" name="budget-reset-mode" value="rollover">
+        <span><strong>Nur den Übertrag</strong>Nicht ausgegebenes Budget verfällt, die monatlichen Budgets bleiben.</span>
+      </label>
+      <p class="recurring-hint">Frühere Monate, Ausgaben und Kontostände bleiben unverändert.</p>
+      <div class="modal-actions">
+        <button type="submit" class="btn-primary">Auf 0 stellen</button>
       </div>
     </form>
   </div>
